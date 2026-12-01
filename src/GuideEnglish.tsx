@@ -1,4 +1,5 @@
-import { Section, Table } from './GuideParts';
+import { Download } from 'lucide-react';
+import { Section, Table, CodeBlock } from './GuideParts';
 
 export default function GuideEnglish() {
  return <>
@@ -137,7 +138,7 @@ export default function GuideEnglish() {
  ['DOCX / DOTX exported by this app', 'Prioritizes the embedded project backup to recover the app’s settings'],
  ['Other Word documents / templates', 'Parses supported styles, lists, and page properties. Unsupported or incomplete mappings are reported'],
  ]}/>
- <p><strong>Body content is not preserved.</strong> Importing is not editing the original Word file online. Body text, headers, footers, comments, tracked changes, macros, and similar content are not retained in a new export. External picture bullets are not imported, and other special settings may be lost. This is not a lossless converter.</p>
+ <p><strong>Body content is not preserved.</strong> Importing is not editing the original Word file online. Body text, headers, footers, comments, tracked changes, macros, and similar content are not retained in a new export. Embedded PNG/JPEG picture bullets defined with VML can be imported from Word documents. Each image can be up to about 1 MB and must have a width and height of 1–100 pt. If the image format or dimensions cannot be read, the text bullet is kept and the import report identifies the affected level.</p>
  <p>External Word imports are limited to 200 styles and 30 lists; missing levels in multilevel lists are filled out to nine. For multi-section documents, only the last section’s page settings are used. Custom paper sizes become A4. These adjustments appear in the import notes. An external file’s automatically-update-style flag is restored as defined and can be checked under “General.”</p>
  <p><strong>Take care when reimporting an app-exported file edited in Word.</strong> Editing in Word does not update the embedded project, so importing may restore the original browser settings rather than your latest Word formatting. There is currently no interface option to ignore the embedded project; the import report explains this. The app only falls back to parsing supported Word styles when the embedded project is absent or invalid. Keep the original file and check the result.</p>
  </Section>
@@ -156,15 +157,35 @@ export default function GuideEnglish() {
  <ol><li><strong>Body:</strong> select “Report Body.” Set the Chinese font to SimSun, Latin font to Times New Roman, size to 12 pt, and line spacing to 1.5.</li><li><strong>Headings:</strong> select “Heading 1,” “Heading 2,” and “Heading 3.” Set SimHei and decreasing sizes such as 20 / 16 / 14 pt. Adjust paragraph spacing and enable “Keep with next.” These are example values, not a universal standard.</li><li><strong>Structure:</strong> in each heading’s paragraph settings, check outline levels 1 / 2 / 3. Set the following paragraph style to “Report Body.”</li><li><strong>List:</strong> select “Heading Numbering.” Set the first three levels to decimal numbering and use <code>%1</code>, <code>%1.%2</code>, and <code>%1.%2.%3</code>. Set each starting value to 1.</li><li><strong>Links and restarts:</strong> link level 1 to Heading 1, level 2 to Heading 2 and restart it after level 1, and level 3 to Heading 3 and restart it after level 2. The example normally already has these links; verify them.</li><li><strong>Check:</strong> use the numbering test to inspect 1 → 1.1 → 1.1.1, followed by 2 → 2.1 → 2.1.1 in the next chapter. If the result differs, check each level’s format and restart condition.</li><li><strong>Finish:</strong> export a DOCX with style examples and inspect fonts, alignment, and numbering. Then export a blank DOTX and save a separate JSON backup.</li></ol>
  <p>Create separate paragraph styles for ordinary bullets and steps, linking them to their own bulleted or numbered lists. This keeps heading-level links available for headings.</p>
  </Section>
- <Section id="faq" title="13 · Questions and limitations">
+ <Section id="agent" title="13 · Agent integration">
+ <p>Alongside the browser workspace, Word Style Studio connects directly to local Agents (requires <strong>Node.js 24.x</strong>). All parsing, validation, export, and in-place updates run locally on your computer without uploading documents.</p>
+ <div className="guide-skill-download"><div><strong>Official Agent Skill</strong><span>Download <code>SKILL.md</code> and place it in your Agent’s skills directory.</span></div><a className="button secondary" href="/skills/docxstyle/SKILL.md" download="SKILL.md"><Download size={15}/>Download SKILL.md</a></div>
+ <h3>Two core workflows</h3>
+ <Table heads={['Scenario', 'What it does', 'Body content and safety']} rows={[
+ ['1. Create a styled DOCX / DOTX from scratch', 'Configures headings, body text, tables, and nine-level numbering from presets and exports a new file', 'Produces a clean blank template or a style review sample sheet. Refuses to overwrite any existing Word file that contains body content'],
+ ['2. Modify styles on an existing Word file in place', 'Reads an existing local DOCX / DOTX and updates styles, lists, and margins in place', 'Preserves all body text, tables, headers, footers, footnotes, comments, images, and compatibility settings'],
+ ]}/>
+ <h3>Option 1: Install the Agent Skill (Claude Code, Codex, OpenClaw, Antigravity, etc.)</h3>
+ <p>The easiest way is to <strong>send this prompt directly to your Agent</strong> and let it set everything up automatically:</p>
+ <CodeBlock title="Send this to your Agent" code={`Read https://docxstyle.com/skills/docxstyle/SKILL.md and follow the instructions to install the docxstyle skill.`}/>
+ <p>Alternatively, download <code>SKILL.md</code> using the button above or install it from your terminal:</p>
+ <CodeBlock title="Universal (Windows / macOS / Linux)" code={`npx skills add Eric-Zhou-0302/Word-Style-Studio`}/>
+ <CodeBlock title="macOS / Linux — direct download (e.g. Claude Code)" code={`curl -fsSL https://docxstyle.com/skills/docxstyle/SKILL.md -o ~/.claude/skills/docxstyle/SKILL.md --create-dirs`}/>
+ <CodeBlock title="Windows PowerShell — direct download (e.g. Claude Code)" code={`curl.exe -fsSL https://docxstyle.com/skills/docxstyle/SKILL.md -o "$HOME\\.claude\\skills\\docxstyle\\SKILL.md" --create-dirs`}/>
+ <h3>Option 2: Configure local MCP (Claude Desktop, Cursor, Windsurf, etc.)</h3>
+ <p>Add this configuration to your client's MCP server list. The client uses <code>npx</code> to load <code>docxstyle</code> and start the server locally.</p>
+ <CodeBlock title="mcpServers configuration (JSON)" code={`{\n  "mcpServers": {\n    "docxstyle": {\n      "command": "npx",\n      "args": ["-y", "docxstyle", "mcp"]\n    }\n  }\n}`}/>
+ <p className="guide-callout"><strong>Combine Agents with the web workspace:</strong> let an Agent generate a project JSON or draft template, import it into this browser workspace to preview and fine-tune colors, borders, and spacing visually, then have your Agent apply it back to your manuscript.</p>
+ </Section>
+ <Section id="faq" title="14 · Questions and limitations">
  <h3>Why did changing body text also change a heading?</h3>
  <p>The heading is based on the body style and has not overridden that property. Set the property explicitly to make it independent, or use the reset button beside the field to restore inheritance.</p>
  <h3>Where did the starting number setting go?</h3>
  <p>The current level uses bullets or no numbering, neither of which needs an increasing starting value. Switch back to a numeric format to see the setting.</p>
  <h3>Why can’t I link one style to several levels?</h3>
  <p>The app uses a unique link to determine which list and level to apply with a style. Create separate paragraph or linked styles for different levels. Normal must remain unnumbered and cannot link to a list.</p>
- <h3>Why does the exported file look empty?</h3>
- <p>A blank template is the default: formatting rules live in the style and list definitions. Enable “Include style samples” for visible sample content. To use the original body text, return to the original file; importing does not preserve its body.</p>
+ <h3>Why does the exported file look empty, and how do I restyle a document with existing text?</h3>
+ <p>Web workspace exports produce a blank template by default so formatting rules live cleanly in the style and list definitions; enable “Include style samples” for visible sample content. To update styles and margins on an existing local Word document while preserving its body text, tables, and images, use <code>npx docxstyle apply</code> or the MCP tool <code>apply_styles_to_document</code> (see Chapter 13).</p>
  <h3>Why does Word look different from the preview?</h3>
  <p>Check installed fonts, applied styles, direct formatting overrides, and table header/banding options first. The browser is not Word’s layout engine; advanced fonts, complex tables, and pagination need checking in the client you use.</p>
  <h3>Can I recover after clearing? What about refreshing?</h3>
@@ -173,7 +194,7 @@ export default function GuideEnglish() {
  <p>Import parsing, editing, and exporting happen locally in your browser. There are no accounts, cloud synchronization, or collaboration features. Microsoft reference links open external websites but do not automatically upload your project files.</p>
  <h3>What is currently supported?</h3>
  <p>The app covers four style types, inheritance and Quick Styles, fonts and paragraphs, borders and tab stops, conditional table regions, three list types, style links, page settings, import, and export. Each project supports up to 200 styles and 30 lists, with nine levels per multilevel list.</p>
- <p>It does not cover all Word capabilities, including global keyboard shortcuts, formatting restrictions and style locking, dynamic theme fonts, every language’s numbering system, decorative borders, document-grid dimensions, or external picture-bullet import. It does not edit body content or generate table-of-contents content, and cannot guarantee identical results across Word/WPS versions. External imports are lossy; keep important originals.</p>
+ <p>It does not cover all Word capabilities, including global keyboard shortcuts, formatting restrictions and style locking, dynamic theme fonts, every language’s numbering system, decorative borders, or document-grid dimensions. It does not edit body content or generate table-of-contents content, and cannot guarantee identical results across Word/WPS versions. External imports are lossy; keep important originals.</p>
  </Section>
  </>;
 }

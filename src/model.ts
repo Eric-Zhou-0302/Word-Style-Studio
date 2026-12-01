@@ -102,6 +102,11 @@ export const formatLabels: Record<Level['format'],string> = {decimal:'1, 2, 3',d
 export const fonts = ['宋体','黑体','楷体','仿宋','仿宋_GB2312','方正小标宋简体','微软雅黑','等线','思源宋体','思源黑体','PingFang SC','SimSun','Arial','Calibri','Aptos','Times New Roman','Georgia'];
 export const borderDefault: Border = {style:'single',color:'#cbd3cf',width:0.5,space:0};
 export const tableDefault: Table = {alignment:'left',cellMargin:0.15,cellSpacing:0,rowBandSize:1,colBandSize:1,border:{...borderDefault},shading:'#ffffff',verticalAlign:'center',regions:{firstRow:{run:{bold:true,color:'#ffffff'},paragraph:{},shading:'#155b49'},band1Horz:{run:{},paragraph:{},shading:'#f1f5f3'}}};
+export function stableHex(value: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(16).padStart(8, '0').toUpperCase();
+}
 export function makeId(prefix = 'Style') { return prefix + crypto.randomUUID().replaceAll('-','').slice(0,16); }
 export function createStyle(type: Style['type'], name: string, basedOn?: string): Style {
   return {id:makeId(),name,type,basedOn,next:type==='paragraph'||type==='linked'?'Normal':undefined,quickFormat:true,priority:20,hidden:false,unhideWhenUsed:false,autoUpdate:false,aliases:'',run:{},paragraph:{},...(type==='table'?{table:structuredClone(tableDefault)}:{})};

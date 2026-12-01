@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft, BookOpen, ArrowUpRight, Download } from 'lucide-react';
 import './guide.css';
 import { LanguageSwitcher, useI18n } from './i18n';
-import { Section, Table } from './GuideParts';
+import { Section, Table, CodeBlock } from './GuideParts';
 import GuideEnglish from './GuideEnglish';
 
 const chapters = [
  ['start','快速上手','Get started'],['concepts','先理解几个概念','Understand the essentials'],['workspace','认识工作区与方案','Workspace and projects'],['styles','建立与管理样式','Create and manage styles'],
  ['format','字体、段落与边框','Fonts, paragraphs, and borders'],['tables','表格样式','Table styles'],['lists','项目符号与编号','Bullets and numbered lists'],['multilevel','多级列表与样式关联','Multilevel lists and style links'],
  ['preview','页面设置与实时预览','Page settings and live preview'],['import','导入已有文件','Import existing files'],['export','导出与在 Word 中使用','Export and use files in Word'],
- ['example','实战：建立报告模板','Build a report template'],['faq','常见问题与功能边界','Questions and limitations'],
+ ['example','实战：建立报告模板','Build a report template'],['agent','接入 Agent','Agent integration'],['faq','常见问题与功能边界','Questions and limitations'],
 ] as const;
 export default function Guide({hash}:{hash:string}){
  const { locale, t } = useI18n();
@@ -44,7 +44,7 @@ export default function Guide({hash}:{hash:string}){
  return <div className="guide-page" lang={locale==='en'?'en':'zh-CN'}>
  <header className="guide-header"><a className="guide-brand" href="#"><img className="brand-mark" src="/favicon.svg?v=2" alt="" width="42" height="42"/><strong>{t('字序','Word Style Studio')} <small>{t('使用文档','User guide')}</small></strong></a><div className="guide-header-actions"><LanguageSwitcher/><a className="button secondary" href="#workspace"><ArrowLeft size={16}/>{t('返回工作区','Back to workspace')}</a></div></header>
  <div className="guide-layout"><aside className="guide-nav"><div className="guide-nav-title"><BookOpen size={16}/>{t('使用指南','User guide')}</div><nav aria-label={t('使用文档目录','User guide contents')}>{chapters.map(([id,zh,en],i)=><a key={id} href={'#guide-'+id} aria-current={activeChapter==='guide-'+id?'location':undefined}><span>{String(i+1).padStart(2,'0')}</span>{t(zh,en)}</a>)}</nav><p>{t('从一套格式规则，','From a set of formatting rules')}<br/>{t('到下一份 Word 文档。','to your next Word document.')}</p></aside>
- <main className="guide-content"><div className="guide-hero"><span className="eyebrow">{t('字序 · WORD 样式工作室','WORD STYLE STUDIO · USER GUIDE')}</span><h1>{t('把格式设好，','Set your styles.')}<br/>{t('让写作更专注。','Focus on your writing.')}</h1><p>{t('这里管理的是 Word 文档的样式、列表和页面规则。先在网页中定义格式，再导出带有这些规则的空白文档或模板，正文写作在 Word 中完成。','Create Word styles, lists, and page settings in your browser. Export a blank document or template with those rules built in, then write your content in Word.')}</p><div className="guide-hero-links"><a href="#guide-start">{t('第一次使用，从这里开始','New here? Start with the basics')} <ArrowUpRight size={16}/></a><a href="#guide-example">{t('跟着建立一份报告模板 →','Build a report template, step by step →')}</a></div></div>
+ <main className="guide-content"><div className="guide-hero"><span className="eyebrow">{t('字序 · WORD 样式工作室','WORD STYLE STUDIO · USER GUIDE')}</span><h1>{t('把格式设好，','Set your styles.')}<br/>{t('让写作更专注。','Focus on your writing.')}</h1><p>{t('这里管理的是 Word 文档的样式、列表和页面规则。先在网页中定义格式，再导出带有这些规则的空白文档或模板，正文写作在 Word 中完成。','Create Word styles, lists, and page settings in your browser. Export a blank document or template with those rules built in, then write your content in Word.')}</p><div className="guide-hero-links"><a href="#guide-start">{t('第一次使用，从这里开始','New here? Start with the basics')} <ArrowUpRight size={16}/></a><a href="#guide-example">{t('跟着建立一份报告模板 →','Build a report template, step by step →')}</a><a href="#guide-agent">{t('接入 Agent（Skill 与 MCP） →','Connect an Agent (Skill & MCP) →')}</a></div></div>
  {locale==='en'?<GuideEnglish/>:<>
  <Section id="start" title="01 · 快速上手">
  <ol><li><strong>进入工作区，选择起点。</strong>首页可继续编辑已有方案，或从示例、空白开始。示例方案中选择“报告正文”调整字体和段落，各专用样式相互独立；空白方案从“正文”（Normal）开始。</li>
@@ -164,7 +164,7 @@ export default function Guide({hash}:{hash:string}){
  ['本站导出的 DOCX / DOTX','优先恢复文件内嵌的方案备份；可较完整地找回网页设置'],
  ['其他 Word 文档 / 模板','解析支持的样式、列表与页面属性；不支持或无法完整映射的内容会列入报告'],
  ]}/>
- <p><strong>不保留正文。</strong>导入不是在线修改原 Word 文件：正文、页眉页脚、批注、修订、宏等内容不会跟随新导出文件保留。外部图片项目符号不会导入，其他特殊设置也可能丢失，不能当作无损转换。</p><p>外部 Word 文件只导入最多 200 个样式和 30 套列表；缺失的多级列表层级会补齐到九级。多节文档只采用最后一节的页面设置，自定义纸张会改为 A4，以上调整会列入导入说明。外部文件中的“自动更新样式”标记会按文件定义恢复，可在“基本”中查看。</p><p><strong>在 Word 中改过本站文件时要特别注意：</strong>内嵌方案不会随 Word 编辑自动更新，导入恢复的可能是原始网页配置，而不是最新的 Word 格式。当前没有在界面切换到“忽略内嵌方案”的选项；导入报告会提示这一点。内嵌方案缺失或无法通过校验时，才会尝试解析 Word 中支持的样式。请保留原文件并核对结果。</p>
+ <p><strong>不保留正文。</strong>导入不是在线修改原 Word 文件：正文、页眉页脚、批注、修订、宏等内容不会跟随新导出文件保留。外部 Word 文档中以 VML 定义、内嵌的 PNG/JPEG 图片项目符号可随编号导入，图片上限约 1 MB，宽、高均须在 1 至 100 磅之间。其他图片格式或尺寸无法读取时，会保留文字项目符号并列入导入说明。</p><p>外部 Word 文件只导入最多 200 个样式和 30 套列表；缺失的多级列表层级会补齐到九级。多节文档只采用最后一节的页面设置，自定义纸张会改为 A4，以上调整会列入导入说明。外部文件中的“自动更新样式”标记会按文件定义恢复，可在“基本”中查看。</p><p><strong>在 Word 中改过本站文件时要特别注意：</strong>内嵌方案不会随 Word 编辑自动更新，导入恢复的可能是原始网页配置，而不是最新的 Word 格式。当前没有在界面切换到“忽略内嵌方案”的选项；导入报告会提示这一点。内嵌方案缺失或无法通过校验时，才会尝试解析 Word 中支持的样式。请保留原文件并核对结果。</p>
  </Section>
  <Section id="export" title="11 · 导出与在 Word 中使用">
  <ol><li>确认顶部没有“待完善”，点击“导出 Word”。</li><li>选择 DOCX 文档或 DOTX 模板；按需要开启“包含样式示例”。示例文字使用当前界面语言，已有样式名称和编号规则保持原样。</li><li>下载后在桌面 Word 中打开检查。默认导出只保留空白正文，但样式和列表定义已在文件内。</li><li>写作时，把光标放入段落并应用相应段落/标题样式；字符样式应用于选中文字，表格样式应用于表格。关联编号的样式会带入列表格式。</li></ol>
@@ -181,15 +181,35 @@ export default function Guide({hash}:{hash:string}){
  <ol><li><strong>正文：</strong>选择“报告正文”，设中文宋体、西文 Times New Roman、12 pt，在段落中设 1.5 倍行距。</li><li><strong>标题格式：</strong>依次选默认一、二、三级标题，设黑体和递减字号，例如 20 / 16 / 14 pt；按需要调整段前段后间距，启用“与下段同页”。这些数值只是示例，可按自己的规范修改。</li><li><strong>结构：</strong>在三个标题的“段落”中分别确认大纲级别为 1 / 2 / 3 级；后续段落样式设为“报告正文”。</li><li><strong>列表：</strong>选择“标题层级”，前三层均选阿拉伯数字，格式文本依次为 <code>%1</code>、<code>%1.%2</code>、<code>%1.%2.%3</code>，起始值均为 1。</li><li><strong>关联与重启：</strong>第一级链接一级标题，第二级链接二级标题并在第一级出现后重启，第三级链接三级标题并在第二级出现后重启。若使用默认方案，这些关联通常已存在，核对即可。</li><li><strong>检查：</strong>切换到“编号测试”，观察 1 → 1.1 → 1.1.1，以及下一个章节的 2 → 2.1 → 2.1.1。若不一致，逐层检查编号格式和重启条件。</li><li><strong>交付：</strong>导出带样式示例的 DOCX 检查字体、对齐和编号；满意后导出空白 DOTX，并另外保存一份 JSON。</li></ol>
  <p>报告中的普通条目应另建“项目正文”或“步骤正文”段落样式，绑定独立项目符号或编号列表，避免占用标题层级的关联。</p>
  </Section>
- <Section id="faq" title="13 · 常见问题与功能边界">
+ <Section id="agent" title="13 · 接入 Agent">
+ <p>除了在浏览器中手动编排，字序还支持接入各类本地 Agent（运行环境为 <strong>Node.js 24.x</strong>）。全部文档解析、导出与原位修改均在本机执行，不经过云端服务器。</p>
+ <div className="guide-skill-download"><div><strong>官方 Agent Skill</strong><span>下载 <code>SKILL.md</code> 并放入本地 Agent 的技能目录即可使用。</span></div><a className="button secondary" href="/skills/docxstyle/SKILL.md" download="SKILL.md"><Download size={15}/>下载 SKILL.md</a></div>
+ <h3>两大核心场景</h3>
+ <Table heads={['使用场景','能力说明','正文与安全行为']} rows={[
+ ['1. 从零生成带样式的 DOCX / DOTX','基于报告或空白预设配置标题、正文、表格与九级多级编号并导出文件','输出空白模板或带样式验收示例的文件；若目标路径已存在含正文的文档，会自动拦截覆盖以保护原稿'],
+ ['2. 修改已有 Word 文档的样式（保留正文）','读取本地已有 DOCX / DOTX 并原位更新样式库、多级编号与页面边距','完整保留原文档的正文文字、表格、页眉页脚、脚注批注、内嵌图片与兼容性配置'],
+ ]}/>
+ <h3>方式一：安装 Agent Skill（Claude Code、Codex、OpenClaw、Antigravity 等）</h3>
+ <p>最简便的方式是<strong>直接将下面这句话发给你的 Agent</strong>，由它自动读取并完成安装：</p>
+ <CodeBlock title="发给你的 Agent" code={`请阅读 https://docxstyle.com/skills/docxstyle/SKILL.md 并按说明安装 docxstyle 技能。`}/>
+ <p>也可以点击上方按钮下载 <code>SKILL.md</code>，或通过终端安装到技能目录：</p>
+ <CodeBlock title="通用命令（Windows / macOS / Linux）" code={`npx skills add Eric-Zhou-0302/Word-Style-Studio`}/>
+ <CodeBlock title="macOS / Linux 直接下载（以 Claude Code 为例）" code={`curl -fsSL https://docxstyle.com/skills/docxstyle/SKILL.md -o ~/.claude/skills/docxstyle/SKILL.md --create-dirs`}/>
+ <CodeBlock title="Windows PowerShell 直接下载（以 Claude Code 为例）" code={`curl.exe -fsSL https://docxstyle.com/skills/docxstyle/SKILL.md -o "$HOME\\.claude\\skills\\docxstyle\\SKILL.md" --create-dirs`}/>
+ <h3>方式二：配置本地 MCP（Claude Desktop、Cursor、Windsurf 等）</h3>
+ <p>将以下配置添加到客户端的 MCP 服务器列表。客户端使用 <code>npx</code> 加载 <code>docxstyle</code>，并在本机启动服务。</p>
+ <CodeBlock title="mcpServers 配置（JSON）" code={`{\n  "mcpServers": {\n    "docxstyle": {\n      "command": "npx",\n      "args": ["-y", "docxstyle", "mcp"]\n    }\n  }\n}`}/>
+ <p className="guide-callout"><strong>与网页工作区协同：</strong>你可以先让 Agent 生成方案 JSON 或模板初稿，再导入本网页工作区查看实时排版预览、微调边框与颜色，满意后再由 Agent 套用到正式文档中。</p>
+ </Section>
+ <Section id="faq" title="14 · 常见问题与功能边界">
  <h3>为什么改了正文，标题也变了？</h3><p>标题基于正文且该属性没有单独覆盖。若希望独立，直接为标题指定该属性；若希望恢复跟随正文，使用字段旁的重置按钮。</p>
  <h3>为什么起始编号不见了？</h3><p>当前层级选择了项目符号或无编号。它们不使用递增起始值；切回数字编号即可看到起始设置。</p>
  <h3>为什么不能绑定同一个样式到多个层级？</h3><p>本站用唯一关联确定应用样式时应使用的列表和层级。需要不同层级时，请分别建立段落/链接样式；不能把无编号的 Normal 绑定到列表。</p>
- <h3>为什么导出文件看起来空白？</h3><p>默认目标就是空白模板，规则在样式与列表定义里。需要可见示例时，导出前开启“包含样式示例”；需要原文正文时，请回到原文件，本站不会保留导入正文。</p>
+ <h3>为什么导出文件看起来空白？怎么在不丢正文的前提下改样式？</h3><p>网页工作区的导出默认生成空白模板，规则保存在样式与列表定义里；需要可见示例时可开启“包含样式示例”。如果你希望直接修改本地已有 Word 文档的样式且完整保留原文正文、表格和图片，请使用本地命令行 <code>npx docxstyle apply</code> 或 MCP 工具 <code>apply_styles_to_document</code>（详见第 13 章）。</p>
  <h3>为什么网页和 Word 显示不一样？</h3><p>先检查设备字体，再核对样式是否应用、是否有直接格式覆盖，以及表格的标题行/条带选项。网页不是 Word 排版引擎，高级字体、复杂表格和分页需要以实际客户端检查为准。</p>
  <h3>清空后还能恢复吗？刷新后呢？</h3><p>清空后立即点击顶部撤销可恢复；历史最多保留 80 步修改。刷新会丢失撤销历史，此时需要导入之前保存的 JSON 或可恢复的 Word 文件；本站没有云端历史版本或回收站。</p>
  <h3>文件会上传吗？可以多人协作吗？</h3><p>导入解析、编辑、导出都在浏览器本地处理，目前没有账号、云同步或多人协作。打开本页的微软参考链接会访问外部网站，但不会自动上传方案文件。</p>
- <h3>目前覆盖到哪里？</h3><p>已覆盖四类样式、继承与快速样式、字体和段落、边框制表位、表格条件区域、三类列表、样式关联、页面设置及导入导出。每个方案最多 200 个样式、30 套列表，多级列表每套九级。</p><p>尚未完整覆盖 Word 全部能力，例如全局快捷键、格式限制和样式锁定、主题字体动态切换、全部语言编号和装饰边框、文档网格尺寸编辑、外部图片项目符号导入。网页不编辑正文、不生成目录正文，也不保证不同 Word/WPS 版本显示完全一致。外部文件导入有损，重要文件请保留原件。</p>
+ <h3>目前覆盖到哪里？</h3><p>已覆盖四类样式、继承与快速样式、字体和段落、边框制表位、表格条件区域、三类列表、样式关联、页面设置及导入导出。每个方案最多 200 个样式、30 套列表，多级列表每套九级。</p><p>尚未完整覆盖 Word 全部能力，例如全局快捷键、格式限制和样式锁定、主题字体动态切换、全部语言编号和装饰边框、文档网格尺寸编辑。网页不编辑正文、不生成目录正文，也不保证不同 Word/WPS 版本显示完全一致。外部文件导入有损，重要文件请保留原件。</p>
  </Section>
  </>}
  <footer className="guide-footer"><p>{t('本文对应当前网站功能。Word 基础概念附有微软支持文档，具体菜单以所用版本为准。','This guide describes the current app. Microsoft Support links explain Word concepts; exact menus depend on your version.')}</p><a href="#workspace">{t('返回工作区，开始设置','Back to workspace to set up your styles')} <ArrowUpRight size={16}/></a><a href="#guide">{t('回到文档顶部 ↑','Back to the top ↑')}</a></footer>

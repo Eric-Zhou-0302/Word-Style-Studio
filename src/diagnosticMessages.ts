@@ -87,7 +87,7 @@ export const diagnosticMessages: Record<string, string> = {
   "{0}：列表层级的字符单位缩进未导入，保留厘米缩进。": "{0}: character-unit indents for list levels were not imported; centimeter indents were kept.",
   "{0}：仅保留编号后的一个制表位。": "{0}: only one tab stop after the number was kept.",
   "{0}：关联段落样式 {1} 无法导入。": "{0}: linked paragraph style {1} could not be imported.",
-  "{0}：外部图片项目符号未导入，保留文字项目符号；本应用导出的图片符号可通过内嵌方案完整恢复。": "{0}: external picture bullets were not imported; text bullets were kept. Picture bullets exported by this app can be fully restored from the embedded project.",
+  "{0}：无法读取该级的图片或尺寸，已保留文字项目符号。": "{0}: the picture or its dimensions could not be read for this level. The text bullet was kept.",
   "编号段落": "numbering paragraph",
   "列表“{0}”：忽略无效层级。": "List “{0}”: an invalid level was ignored.",
   "列表“{0}”第 {1} 级": "List “{0}”, level {1}",

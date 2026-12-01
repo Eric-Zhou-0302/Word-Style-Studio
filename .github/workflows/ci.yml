@@ -5,6 +5,7 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -31,6 +32,23 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: package-lock.json
+      - name: Check release tag against package and lockfile
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const {name, version} = require('./package.json');
+          const lock = require('./package-lock.json');
+          assert.equal(name, 'docxstyle');
+          assert.match(version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, 'Expected a stable npm version');
+          assert.equal(process.env.RELEASE_TAG, 'v' + version, 'Release tag must match package.json');
+          for (const entry of [lock, lock.packages['']]) {
+            assert.equal(entry.name, name, 'Lockfile package name mismatch');
+            assert.equal(entry.version, version, 'Lockfile version mismatch');
+          }
+          NODE
       - name: Install locked dependencies
         run: npm ci
       - name: Run tests
@@ -41,3 +59,13 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Check workspace in Chromium
         run: npm run test:browser
+      - name: Pack the tested build
+        if: github.event_name == 'release'
+        run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+      - name: Upload npm tarball
+        if: github.event_name == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/docxstyle-*.tgz
+          if-no-files-found: error

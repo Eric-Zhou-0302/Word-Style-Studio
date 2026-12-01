@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import { baseParagraph, baseRun, listKind, listKindLabels, mergeParagraph, paragraphStyle, regionNames, resolveStyle, resolveTableStyle, styleChain, tableRegionFormat, validateProject } from './model';
+import { baseParagraph, baseRun, listKind, listKindLabels, mergeParagraph, paragraphStyle, regionNames, resolveStyle, resolveTableStyle, styleChain, stableHex, tableRegionFormat, validateProject } from './model';
 import type { Border, Borders, Level, Paragraph, Project, Run, Style, Table } from './model';
 import type { Locale } from './i18n';
 import { defaultTableLook, tablePreviewSize } from './tablePreview';
@@ -137,14 +137,14 @@ function sampleTableStyleId(project: Project): string {
   const ids = new Set([...project.styles.flatMap(s => [s.id, s.id + 'Char']), ...project.lists.map(l => l.id)]);
   let id = 'StudioTableSample'; while (ids.has(id)) id += '_'; return id;
 }
-function stylesPart(project: Project, sample = false, locale: Locale = 'zh'): string {
+function stylesPart(project: Project, sample = false, locale: Locale = 'zh', numOffset = 0): string {
   const visibleLists = (['multilevel','bullet','numbered'] as const).flatMap(kind => project.lists.filter(list => listKind(list) === kind));
   const lastStylePriority = Math.max(...project.styles.map(style => style.priority));
   const listPriority = new Map(visibleLists.map((list, index) => [list.id, lastStylePriority + index + 1]));
   const numberingByStyle = new Map<string, string>();
   project.lists.forEach((list, index) => {
     list.levels.forEach((level, levelIndex) => {
-      if (level.linkedStyle) numberingByStyle.set(level.linkedStyle, numPr(index + 1, levelIndex));
+      if (level.linkedStyle) numberingByStyle.set(level.linkedStyle, numPr(numOffset + index + 1, levelIndex));
     });
   });
   let xml = wrap('docDefaults', wrap('rPrDefault', runProperties({ ...baseRun, shading: undefined })) + wrap('pPrDefault', paragraphProperties({ ...baseParagraph, shading: undefined })));
@@ -195,16 +195,11 @@ function stylesPart(project: Project, sample = false, locale: Locale = 'zh'): st
   }
   project.lists.forEach((list, index) => {
     // ilvl 只表示命名样式的应用层级，不保证所有 Word 版本画廊的缩略图选层。
-    xml += `<w:style w:type="numbering" w:customStyle="1" w:styleId="${escape(list.id)}">${val('name', list.name)}${val('uiPriority', listPriority.get(list.id))}<w:semiHidden w:val="off"/><w:unhideWhenUsed w:val="off"/><w:qFormat/>${wrap('pPr', numPr(index + 1, list.galleryLevel ?? 0))}</w:style>`;
+    xml += `<w:style w:type="numbering" w:customStyle="1" w:styleId="${escape(list.id)}">${val('name', list.name)}${val('uiPriority', listPriority.get(list.id))}<w:semiHidden w:val="off"/><w:unhideWhenUsed w:val="off"/><w:qFormat/>${wrap('pPr', numPr(numOffset + index + 1, list.galleryLevel ?? 0))}</w:style>`;
   });
   return `${XML}<w:styles ${NS}>${xml}</w:styles>`;
 }
 
-function stableHex(value: string): string {
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
-  return (hash >>> 0).toString(16).padStart(8, '0').toUpperCase();
-}
 function levelProperties(project: Project, level: Level, index: number, pictureId?: number): string {
   // 默认“上一层及更高层重启”用省略表达；Word 不接受显式 lvlRestart=8。
   const restart = index > 0 && level.restart === index ? undefined : level.restart;
@@ -220,17 +215,17 @@ function levelProperties(project: Project, level: Level, index: number, pictureI
 }
 
 interface Picture { id: number; path: string; data: Uint8Array; level: Level }
-function collectPictures(project: Project): Picture[] {
+function collectPictures(project: Project, offset = 0): Picture[] {
   const pictures: Picture[] = [];
   project.lists.forEach(list => list.levels.forEach(level => {
     if (!level.picture) return;
     const [, type, encoded] = /^data:image\/(png|jpeg);base64,(.+)$/.exec(level.picture.data)!;
     const decoded = atob(encoded);
-    pictures.push({ id: pictures.length + 1, path: `media/bullet${pictures.length + 1}.${type === 'jpeg' ? 'jpg' : 'png'}`, data: Uint8Array.from(decoded, c => c.charCodeAt(0)), level });
+    pictures.push({ id: offset + pictures.length + 1, path: `media/bullet${pictures.length + 1}.${type === 'jpeg' ? 'jpg' : 'png'}`, data: Uint8Array.from(decoded, c => c.charCodeAt(0)), level });
   }));
   return pictures;
 }
-function numberingPart(project: Project, pictures: Picture[]): string {
+function numberingPart(project: Project, pictures: Picture[], numOffset = 0, abstractOffset = 0): string {
   let xml = pictures.map(picture => {
     const p = picture.level.picture!;
     return `<w:numPicBullet w:numPicBulletId="${picture.id}"><w:pict><v:shape id="_x0000_i${1024 + picture.id}" type="#_x0000_t75" style="width:${p.width}pt;height:${p.height}pt" o:bullet="t"><v:imagedata r:id="rIdBullet${picture.id}" o:title=""/></v:shape></w:pict></w:numPicBullet>`;
@@ -238,16 +233,16 @@ function numberingPart(project: Project, pictures: Picture[]): string {
   // 图片采用 Word 的传统图片项目符号容器，尺寸单位为磅。
   if (pictures.length) xml = xml.replace('<w:pict>', '<w:pict><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe" filled="f" stroked="f"><v:stroke joinstyle="miter"/><v:formulas><v:f eqn="if lineDrawn pixelLineWidth 0"/><v:f eqn="sum @0 1 0"/><v:f eqn="sum 0 0 @1"/><v:f eqn="prod @2 1 2"/><v:f eqn="prod @3 21600 pixelWidth"/><v:f eqn="prod @3 21600 pixelHeight"/><v:f eqn="sum @0 0 1"/><v:f eqn="prod @6 1 2"/><v:f eqn="prod @7 21600 pixelWidth"/><v:f eqn="sum @8 21600 0"/><v:f eqn="prod @7 21600 pixelHeight"/><v:f eqn="sum @10 21600 0"/></v:formulas><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/><o:lock v:ext="edit" aspectratio="t"/></v:shapetype>');
   project.lists.forEach((list, index) => {
-    xml += `<w:abstractNum w:abstractNumId="${index}">${val('nsid', stableHex(list.id))}${val('multiLevelType', list.levels.length===1?'singleLevel':'multilevel')}${val('tmpl', stableHex(`template:${list.id}`))}${val('name', list.listNumName || list.name)}${val('styleLink', list.id)}${list.levels.map((level, i) => levelProperties(project, level, i, pictures.find(p => p.level === level)?.id)).join('')}</w:abstractNum>`;
+    xml += `<w:abstractNum w:abstractNumId="${abstractOffset + index}">${val('nsid', stableHex(list.id))}${val('multiLevelType', list.levels.length===1?'singleLevel':'multilevel')}${val('tmpl', stableHex(`template:${list.id}`))}${val('name', list.listNumName || list.name)}${val('styleLink', list.id)}${list.levels.map((level, i) => levelProperties(project, level, i, pictures.find(p => p.level === level)?.id)).join('')}</w:abstractNum>`;
   });
-  project.lists.forEach((_, index) => { xml += `<w:num w:numId="${index + 1}">${val('abstractNumId', index)}</w:num>`; });
+  project.lists.forEach((_, index) => { xml += `<w:num w:numId="${numOffset + index + 1}">${val('abstractNumId', abstractOffset + index)}</w:num>`; });
   return `${XML}<w:numbering ${NS} xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">${xml}</w:numbering>`;
 }
 
 function textRun(text: string, styleId?: string): string {
   return `<w:r>${styleId ? wrap('rPr', val('rStyle', styleId)) : ''}<w:t xml:space="preserve">${escape(text)}</w:t></w:r>`;
 }
-function sampleBody(project: Project, locale: Locale): string {
+function sampleBody(project: Project, locale: Locale, numOffset: number): string {
   const en = locale === 'en';
   const tableTextStyle = sampleTableStyleId(project);
   let body = `<w:p>${textRun(`${project.name} · ${en ? 'Style Review Samples' : '样式验收样例'}`)}</w:p>`;
@@ -269,36 +264,36 @@ function sampleBody(project: Project, locale: Locale): string {
     body += `<w:p>${textRun(`${label}${en ? ': ' : '：'}${list.name}`)}</w:p>`;
     // 先走完整九级，再回到上级；验收文档中的编号始终由 Word 动态计算。
     (list.levels.length===1?[0,0,0]:[...list.levels.map((_, i) => i), 0, 1, 2, 1]).forEach(level => {
-      body += `<w:p>${paragraphProperties({}, baseParagraph, { numbering: numPr(index + 1, level), styleId: list.levels[level].linkedStyle })}${textRun(en ? `Level ${level + 1} list content` : `第 ${level + 1} 级列表内容`)}</w:p>`;
+      body += `<w:p>${paragraphProperties({}, baseParagraph, { numbering: numPr(numOffset + index + 1, level), styleId: list.levels[level].linkedStyle })}${textRun(en ? `Level ${level + 1} list content` : `第 ${level + 1} 级列表内容`)}</w:p>`;
     });
   });
   return body;
 }
-function documentPart(project: Project, sample: boolean, locale: Locale): string {
+function documentPart(project: Project, sample: boolean, locale: Locale, numOffset = 0): string {
   const sizes = { A4: [11906, 16838], A5: [8391, 11906], Letter: [12240, 15840] };
   const dimensions = [...sizes[project.page.size]];
   if (project.page.orientation === 'landscape') dimensions.reverse();
   const page = project.page;
   const section = `<w:sectPr>${leaf('w:pgSz', { 'w:w': dimensions[0], 'w:h': dimensions[1], 'w:orient': page.orientation })}${leaf('w:pgMar', { 'w:top': cm(page.top), 'w:right': cm(page.right), 'w:bottom': cm(page.bottom), 'w:left': cm(page.left), 'w:header': cm(page.header??1.27), 'w:footer': cm(page.footer??1.27), 'w:gutter': cm(page.gutter) })}<w:cols w:space="720"/><w:docGrid w:type="lines" w:linePitch="312"/></w:sectPr>`;
-  return `${XML}<w:document ${NS}><w:body>${sample ? sampleBody(project, locale) : '<w:p><w:pPr><w:pStyle w:val="Normal"/></w:pPr></w:p>'}${section}</w:body></w:document>`;
+  return `${XML}<w:document ${NS}><w:body>${sample ? sampleBody(project, locale, numOffset) : '<w:p><w:pPr><w:pStyle w:val="Normal"/></w:pPr></w:p>'}${section}</w:body></w:document>`;
 }
 const relationships = (entries: { id: string; type: string; target: string }[]) => `${XML}<Relationships xmlns="${PKG}">${entries.map(entry => leaf('Relationship', { Id: entry.id, Type: entry.type, Target: entry.target })).join('')}</Relationships>`;
 
 /** 产生独立 OOXML parts，既供 ZIP 打包，也供结构验收和自家配置往返。 */
-export function buildParts(input: Project, options: ExportOptions = {}): Record<string, string | Uint8Array> {
+export function buildParts(input: Project, options: ExportOptions = {}, offsets: { num?: number; abstract?: number; picture?: number } = {}): Record<string, string | Uint8Array> {
   const project = validateProject(input);
   const locale = options.locale ?? 'zh';
-  const pictures = collectPictures(project);
+  const pictures = collectPictures(project, offsets.picture);
   const parts: Record<string, string | Uint8Array> = {};
   const mainType = options.format === 'dotx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
   const overrides: Record<string, string> = { '/word/document.xml': mainType, '/word/styles.xml': 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml', '/word/numbering.xml': 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml', '/word/settings.xml': 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml', '/docProps/core.xml': 'application/vnd.openxmlformats-package.core-properties+xml', '/docProps/app.xml': 'application/vnd.openxmlformats-officedocument.extended-properties+xml' };
   parts['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${[['rels', 'application/vnd.openxmlformats-package.relationships+xml'], ['xml', 'application/xml'], ['json', 'application/json'], ['png', 'image/png'], ['jpg', 'image/jpeg']].map(([Extension, ContentType]) => leaf('Default', { Extension, ContentType })).join('')}${Object.entries(overrides).map(([PartName, ContentType]) => leaf('Override', { PartName, ContentType })).join('')}</Types>`;
   parts['_rels/.rels'] = relationships([{ id: 'rIdDocument', type: `${R}/officeDocument`, target: 'word/document.xml' }, { id: 'rIdCore', type: 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties', target: 'docProps/core.xml' }, { id: 'rIdApp', type: `${R}/extended-properties`, target: 'docProps/app.xml' }]);
   parts['word/_rels/document.xml.rels'] = relationships([{ id: 'rIdStyles', type: `${R}/styles`, target: 'styles.xml' }, { id: 'rIdNumbering', type: `${R}/numbering`, target: 'numbering.xml' }, { id: 'rIdSettings', type: `${R}/settings`, target: 'settings.xml' }, { id: 'rIdStudio', type: 'https://style-studio.local/relationships/project', target: 'style-studio.json' }]);
-  parts['word/styles.xml'] = stylesPart(project, options.sample ?? false, locale);
-  parts['word/numbering.xml'] = numberingPart(project, pictures);
-  parts['word/document.xml'] = documentPart(project, options.sample ?? false, locale);
-  parts['word/settings.xml'] = `${XML}<w:settings ${NS}><w:zoom w:percent="100"/>${project.page.mirrorMargins?'<w:mirrorMargins/>':''}<w:stylePaneFormatFilter w:allStyles="0" w:customStyles="0" w:latentStyles="0" w:stylesInUse="0" w:headingStyles="0" w:top3HeadingStyles="0" w:visibleStyles="1" w:clearFormatting="0" w:directFormattingOnRuns="0" w:directFormattingOnParagraphs="0" w:directFormattingOnNumbering="0" w:directFormattingOnTables="0"/><w:stylePaneSortMethod w:val="priority"/>${val('defaultTabStop', cm(project.page.defaultTab))}<w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
+  parts['word/styles.xml'] = stylesPart(project, options.sample ?? false, locale, offsets.num);
+  parts['word/numbering.xml'] = numberingPart(project, pictures, offsets.num, offsets.abstract);
+  parts['word/document.xml'] = documentPart(project, options.sample ?? false, locale, offsets.num);
+  parts['word/settings.xml'] = `${XML}<w:settings ${NS}><w:zoom w:percent="100"/>${project.page.mirrorMargins?'<w:mirrorMargins/>':''}<w:stylePaneFormatFilter w:allStyles="0" w:customStyles="0" w:latentStyles="0" w:stylesInUse="0" w:headingStyles="0" w:top3HeadingStyles="0" w:visibleStyles="1" w:clearFormatting="0" w:directFormattingOnRuns="0" w:directFormattingOnParagraphs="0" w:directFormattingOnNumbering="0" w:directFormattingOnTables="0"/><w:stylePaneSortMethod w:val="priority"/>${val('defaultTabStop', cm(project.page.defaultTab))}<w:characterSpacingControl w:val="doNotCompress"/><w:updateFields w:val="false"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
   parts['word/style-studio.json'] = JSON.stringify(project);
   const application = locale === 'en' ? 'Word Style Studio' : 'Word 样式工作室';
   const description = locale === 'en' ? `${options.sample ? 'Review samples' : 'Blank document'} with custom styles and dynamic multilevel lists` : `包含自定义样式与动态多级列表的${options.sample ? '验收样例' : '空白文档'}`;

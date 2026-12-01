@@ -1,23 +1,21 @@
+import { W, WS, W14, R, PKG, attr, checkXml, decode, elements, hasBodyContent, parseXml, wordChild as child, wordChildren as children } from './xml';
 import { Inflate, strFromU8 } from 'fflate';
-import { baseRun, invalidXmlCharacters, createProject, createStyle, createList, validateProject, canBaseOn, paragraphStyle, numberFormats, regionNames, runSchema, paragraphSchema, borderSchema, tableDefault, type Project, type Style, type Run, type Paragraph, type Border, type Borders, type Table, type Level } from './model';
+import { baseRun, invalidXmlCharacters, stableHex, createProject, createStyle, createList, validateProject, canBaseOn, paragraphStyle, numberFormats, regionNames, runSchema, paragraphSchema, borderSchema, tableDefault, type Project, type Style, type Run, type Paragraph, type Border, type Borders, type Table, type Level } from './model';
 import type { Locale } from './i18n';
 
 const MAX_INPUT = 10 * 1024 * 1024;
 const MAX_EXPANDED = 40 * 1024 * 1024;
 const MAX_ENTRIES = 2048;
-const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const WS = 'http://purl.oclc.org/ooxml/wordprocessingml/main';
-const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
-const needed = new Set(['[Content_Types].xml', 'word/styles.xml', 'word/numbering.xml', 'word/settings.xml', 'word/document.xml', 'word/theme/theme1.xml', 'word/style-studio.json']);
-export type ImportResult = { project: Project; warnings: string[] };
+const needed = new Set(['[Content_Types].xml', 'word/styles.xml', 'word/numbering.xml', 'word/settings.xml', 'word/document.xml', 'word/theme/theme1.xml', 'word/style-studio.json', 'word/_rels/numbering.xml.rels']);
+export type ImportResult = { project: Project; warnings: string[]; hasBodyContent?: boolean; nativeStyleIds?: ReadonlyMap<string, string> };
 
 function safeName(name: string): boolean {
   return !!name && !name.includes('\\') && !name.includes('\0') && !name.startsWith('/') && !/^[A-Za-z]:/.test(name) && !name.split('/').some(p => p === '..' || p === '.');
 }
 
 // 先校验中央目录，再分块解压；实际输出同样受限，不能信任压缩包自报的大小。
-function readArchive(bytes: Uint8Array): Map<string, Uint8Array> {
+export function readArchive(bytes: Uint8Array, options: { allEntries?: boolean } = {}): Map<string, Uint8Array> {
   if (bytes.length > MAX_INPUT) throw new Error('Word 文件不能超过 10 MB');
   if (bytes.length < 22) throw new Error('这不是有效的 DOCX / DOTX 压缩包');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -62,12 +60,14 @@ function readArchive(bytes: Uint8Array): Map<string, Uint8Array> {
   const output = new Map<string, Uint8Array>(); let actual = 0;
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   for (const record of records) {
+    const keep = options.allEntries || needed.has(record.name) || /^word\/media\/[^/]+\.(png|jpe?g)$/i.test(record.name);
+    const xml = /\.(xml|rels)$/i.test(record.name);
     const chunks: Uint8Array[] = []; let length = 0, crc = 0xffffffff;
     const accept = (chunk: Uint8Array) => {
       length += chunk.length; actual += chunk.length;
       if (length > record.original || actual > MAX_EXPANDED) throw new Error('解压数据超过声明大小或 40 MB 上限');
       for (const b of chunk) crc = crcTable[(crc ^ b) & 255] ^ (crc >>> 8);
-      if (needed.has(record.name)) chunks.push(chunk.slice());
+      if (keep || xml) chunks.push(chunk.slice());
     };
     const compressed = bytes.subarray(record.offset, record.offset + record.size);
     if (record.method === 0) accept(compressed);
@@ -77,30 +77,17 @@ function readArchive(bytes: Uint8Array): Map<string, Uint8Array> {
       for (let p = 0; p < compressed.length; p += 4096) inflater.push(compressed.subarray(p, p + 4096), p + 4096 >= compressed.length);
     }
     if (length !== record.original || ((crc ^ 0xffffffff) >>> 0) !== record.crc) throw new Error('Word 文件内容校验失败，文件可能已损坏');
-    if (needed.has(record.name)) { const buffer = new Uint8Array(length); let p = 0; for (const c of chunks) { buffer.set(c, p); p += c.length; } if (record.name.endsWith('.xml') && /<!\s*(?:DOCTYPE|ENTITY)\b/i.test(decode(buffer))) throw new Error('Word XML 包含禁止的 DTD 或实体定义'); output.set(record.name, buffer); }
+    if (keep || xml) {
+      const buffer = new Uint8Array(length);
+      let pos = 0;
+      for (const chunk of chunks) { buffer.set(chunk, pos); pos += chunk.length; }
+      if (xml) checkXml(decode(buffer), record.name);
+      if (keep) output.set(record.name, buffer);
+    }
   }
   return output;
 }
 
-function decode(bytes: Uint8Array): string {
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le', { fatal: true }).decode(bytes);
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be', { fatal: true }).decode(bytes);
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-}
-function parseXml(bytes: Uint8Array | undefined, label: string): Document | undefined {
-  if (!bytes) return;
-  const xml = decode(bytes);
-  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml)) throw new Error(`${label} 包含禁止的 DTD 或实体定义`);
-  if (typeof DOMParser === 'undefined') throw new Error('解析外部 Word 文件需要浏览器环境');
-  const document = new DOMParser().parseFromString(xml, 'application/xml');
-  if (document.getElementsByTagName('parsererror').length || document.getElementsByTagNameNS('*', 'parsererror').length) throw new Error(`${label} 不是有效的 XML`);
-  return document;
-}
-function children(e: Element | Document | undefined, name?: string): Element[] {
-  return e ? Array.from(e.children).filter(c => (!name || c.localName === name) && (c.namespaceURI === W || c.namespaceURI === WS || c.namespaceURI === W14)) : [];
-}
-function child(e: Element | Document | undefined, name: string): Element | undefined { return children(e, name)[0]; }
-function attr(e: Element | undefined, name = 'val'): string | undefined { if (!e) return; return e.getAttributeNS(W, name) ?? e.getAttributeNS(WS, name) ?? e.getAttributeNS(W14, name) ?? e.getAttribute(`w:${name}`) ?? e.getAttribute(`w14:${name}`) ?? undefined; }
 function val(e: Element | Document | undefined, name: string): string | undefined { return attr(child(e, name)); }
 function bool(e: Element | undefined): boolean | undefined { return e ? !['0', 'false', 'off'].includes(attr(e) ?? '') : undefined; }
 function number(v: string | undefined): number | undefined { if (v === undefined || !v.trim()) return; const n = Number(v); return Number.isFinite(n) ? n : undefined; }
@@ -128,7 +115,7 @@ class WordReader {
   warn(message: string) { this.warnings.add(message); }
   unknown(e: Element | undefined, supported: string[], context: string) {
     if (!e) return;
-    const extra = Array.from(e.children).filter(c => !supported.includes(c.localName)).map(c => c.localName);
+    const extra = elements(e).filter(c => !supported.includes(c.localName)).map(c => c.localName);
     if (extra.length) this.warn(`${context}：未支持的属性 ${[...new Set(extra)].join('、')} 未导入。`);
   }
   safeFields<T extends Run | Paragraph>(value: T, schema: typeof runSchema | typeof paragraphSchema, context: string): T {
@@ -141,7 +128,7 @@ class WordReader {
   readTheme(document?: Document) {
     if (!document) return;
     for (const scheme of Array.from(document.getElementsByTagNameNS(A, 'clrScheme'))) {
-      for (const c of Array.from(scheme.children)) { const color = c.firstElementChild; const hex = color?.getAttribute('val') ?? color?.getAttribute('lastClr'); if (hex && /^[0-9a-f]{6}$/i.test(hex)) this.themes.set(c.localName, `#${hex}`); else if (color?.getAttribute('lastClr')) this.themes.set(c.localName, '#' + color.getAttribute('lastClr')); }
+      for (const c of elements(scheme)) { const color = elements(c)[0]; const hex = color?.getAttribute('val') ?? color?.getAttribute('lastClr'); if (hex && /^[0-9a-f]{6}$/i.test(hex)) this.themes.set(c.localName, `#${hex}`); else if (color?.getAttribute('lastClr')) this.themes.set(c.localName, '#' + color.getAttribute('lastClr')); }
     }
     for (const type of ['major', 'minor']) {
       const group = document.getElementsByTagNameNS(A, `${type}Font`)[0];
@@ -312,10 +299,12 @@ class WordReader {
 }
 
 function allocateId(raw: string, used: Set<string>, prefix: string, reserveLinked = false): string {
-  let stem = /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(raw) ? raw : raw.replace(/[^A-Za-z0-9_]/g,'_').replace(/^[^A-Za-z]+/,'');
-  stem = (stem || prefix).slice(0,reserveLinked?76:80);
+  const limit = reserveLinked ? 76 : 80;
+  const readable = raw.replace(/[^A-Za-z0-9_]/g,'_').replace(/^[^A-Za-z]+/,'') || prefix;
+  // 数字或本地化 ID 使用稳定后缀，删除其中之一后，重试同一操作不会误删下一个样式。
+  const stem = readable === raw && raw.length <= limit ? raw : readable.slice(0, limit - 9) + '_' + stableHex(raw);
   let result = stem, n = 1;
-  while (used.has(result) || (reserveLinked && used.has(`${result}Char`))) { const suffix = `_${n++}`; result = stem.slice(0,(reserveLinked?76:80)-suffix.length)+suffix; }
+  while (used.has(result) || (reserveLinked && used.has(`${result}Char`))) { const suffix = `_${n++}`; result = stem.slice(0,limit-suffix.length)+suffix; }
   used.add(result); if (reserveLinked) used.add(`${result}Char`); return result;
 }
 function uniqueName(raw: string, names: Set<string>, fallback: string): string {
@@ -323,7 +312,35 @@ function uniqueName(raw: string, names: Set<string>, fallback: string): string {
   while (names.has(name)) { const suffix = ` (${n++})`; name = cleanText(base,255-suffix.length)+suffix; }
   names.add(name); return name;
 }
-function importedProject(files: Map<string, Uint8Array>, fileName: string, locale: Locale): ImportResult {
+function pictureBullets(files: Map<string, Uint8Array>, numbering?: Document) {
+  const pictures = new Map<string, NonNullable<Level['picture']>>();
+  const entries = children(numbering?.documentElement, 'numPicBullet');
+  if (!entries.length) return pictures;
+  const rels = parseXml(files.get('word/_rels/numbering.xml.rels'), '图片项目符号关系');
+  const targets = new Map(elements(rels?.documentElement).filter(e => e.namespaceURI === PKG && e.getAttribute('Type')?.endsWith('/image') && e.getAttribute('TargetMode') !== 'External')
+    .map(e => [e.getAttribute('Id'), e.getAttribute('Target')]));
+  for (const entry of entries) {
+    const shape = entry.getElementsByTagNameNS('urn:schemas-microsoft-com:vml', 'shape')[0];
+    const image = shape?.getElementsByTagNameNS('urn:schemas-microsoft-com:vml', 'imagedata')[0];
+    const target = targets.get(image?.getAttributeNS(R, 'id') ?? null);
+    if (!target) continue;
+    const path = target.startsWith('/') ? target.slice(1) : 'word/' + target.replace(/^\.\//, '');
+    const data = files.get(path);
+    const type = /\.png$/i.test(path) ? 'png' : /\.jpe?g$/i.test(path) ? 'jpeg' : undefined;
+    if (!data || !type || data.length > 1049900) continue;
+    const dimensions = new Map((shape.getAttribute('style') ?? '').split(';').map(rule => rule.toLowerCase().split(':').map(v => v.trim()) as [string, string]));
+    const size = (key: string) => {
+      const match = /^([\d.]+)(pt|px|in|cm|mm)$/.exec(dimensions.get(key) ?? '');
+      return match ? Number(match[1]) * ({ pt: 1, px: .75, in: 72, cm: 72/2.54, mm: 72/25.4 }[match[2]] ?? 1) : 0;
+    };
+    const width = size('width'), height = size('height'), id = attr(entry,'numPicBulletId');
+    if (id !== undefined && width >= 1 && width <= 100 && height >= 1 && height <= 100) {
+      pictures.set(id, { width, height, data: 'data:image/' + type + ';base64,' + btoa(strFromU8(data, true)) });
+    }
+  }
+  return pictures;
+}
+function importedProject(files: Map<string, Uint8Array>, fileName: string, locale: Locale, document: Document): ImportResult {
   const en = locale === 'en';
   const reader = new WordReader();
   const types = parseXml(files.get('[Content_Types].xml'),'内容类型');
@@ -331,7 +348,6 @@ function importedProject(files: Map<string, Uint8Array>, fileName: string, local
   const styleDocument = parseXml(files.get('word/styles.xml'),'样式'), stylesRoot = styleDocument?.documentElement;
   if (!stylesRoot || stylesRoot.localName !== 'styles' || ![W,WS].includes(stylesRoot.namespaceURI??'')) throw new Error('Word 文档没有可读取的样式库');
   const numberingDocument = parseXml(files.get('word/numbering.xml'),'编号');
-  const document = parseXml(files.get('word/document.xml'),'主文档')!;
   const settings = parseXml(files.get('word/settings.xml'),'设置');
   reader.readTheme(parseXml(files.get('word/theme/theme1.xml'),'主题'));
   reader.warn('外部 Word 导入仅提取可编辑的样式、多级列表和页面设置；正文、页眉页脚、批注、修订、宏和其他文档内容不会保留。导出的是空白文档。');
@@ -436,6 +452,7 @@ function importedProject(files: Map<string, Uint8Array>, fileName: string, local
     const target=val(num,'abstractNumId');if(target===undefined){reader.warn(`列表样式关联 ${link} 无法解析。`);return;}
     const next=new Set(seen);next.add(id);return resolveAbstract(target,next);
   };
+  const pictures = pictureBullets(files, numberingDocument);
   const readLevel = (node:Element|undefined,index:number,base:Level,context:string):Level=>{
     const result=structuredClone(base); if(!node)return result;
     const format=val(node,'numFmt');if(format!==undefined){if(numberFormats.includes(format as Level['format']))result.format=format as Level['format'];else reader.warn(`${context}：编号格式 ${format} 不受支持，使用十进制数字。`);}
@@ -457,7 +474,9 @@ function importedProject(files: Map<string, Uint8Array>, fileName: string, local
     result.run={...result.run,...reader.run(child(node,'rPr'),context)};
     const rawStyle=val(node,'pStyle'),mapped=rawStyle?idMap.get(rawStyle):undefined;
     if(mapped&&paragraphStyle(styleMap.get(mapped)!))result.linkedStyle=mapped;else if(rawStyle)reader.warn(`${context}：关联段落样式 ${rawStyle} 无法导入。`);
-    if(child(node,'lvlPicBulletId'))reader.warn(`${context}：外部图片项目符号未导入，保留文字项目符号；本应用导出的图片符号可通过内嵌方案完整恢复。`);
+    const pictureId = val(node, 'lvlPicBulletId');
+    if (pictureId !== undefined && pictures.has(pictureId)) result.picture = pictures.get(pictureId);
+    else if (pictureId !== undefined) reader.warn(`${context}：无法读取该级的图片或尺寸，已保留文字项目符号。`);
     reader.unknown(node,['start','numFmt','lvlRestart','pStyle','isLgl','suff','lvlText','lvlJc','pPr','rPr','lvlPicBulletId'],context);
     reader.unknown(props,['ind','tabs'],context+'编号段落');return result;
   };
@@ -506,19 +525,31 @@ function importedProject(files: Map<string, Uint8Array>, fileName: string, local
   if(section){const ignored=children(section).filter(e=>!['pgSz','pgMar','type'].includes(e.localName));if(ignored.length)reader.warn(`页面设置 ${[...new Set(ignored.map(e=>e.localName))].join('、')} 未导入。`);}
   const pageSize=project.page.size==='A4'?[21,29.7]:project.page.size==='A5'?[14.8,21]:[21.59,27.94];if(project.page.orientation==='landscape')pageSize.reverse();
   if(project.page.left+project.page.right+project.page.gutter>=pageSize[0]-1||project.page.top+project.page.bottom>=pageSize[1]-1){Object.assign(project.page,{top:2.54,bottom:2.54,left:2.54,right:2.54,mirrorMargins:false,customMargins:false,gutter:0});reader.warn('导入页边距无法容纳正文，已恢复为 2.54 厘米。');}
-  return {project:validateProject(project),warnings:[...reader.warnings]};
+  // 保留 Word 实际使用的 ID。链接字符样式的 ID 也可能与模型的 “段落 ID + Char” 不同。
+  const nativeStyleIds = new Map([...sourceMap].map(([id, node]) => [id, attr(node, 'styleId')!]));
+  for (const [raw, paragraph] of charToParagraph) {
+    const id = idMap.get(paragraph);
+    if (id) nativeStyleIds.set(id + 'Char', raw);
+  }
+  return {project:validateProject(project),warnings:[...reader.warnings],nativeStyleIds};
 }
 function boolAttr(e:Element,key:string){const value=attr(e,key);return value!==undefined&&!['0','false','off'].includes(value);}
 
-export function importWord(bytes: Uint8Array, fileName?: string, locale: Locale = 'zh'): ImportResult {
+export function importWord(bytes: Uint8Array, fileName?: string, locale: Locale = 'zh', options: { preferWordXml?: boolean } = {}): ImportResult & { hasBodyContent: boolean } {
   const sourceName = fileName ?? (locale === 'en' ? 'Imported Word Styles.docx' : '导入的 Word 样式.docx');
   const files = readArchive(bytes);
-  const embedded=files.get('word/style-studio.json');
+  const document = parseXml(files.get('word/document.xml'), '主文档');
+  const body = document ? hasBodyContent(document) : false;
+  const fromXml = () => {
+    if (!document) throw new Error('压缩包不是受支持的 Word 文档（缺少主文档）');
+    return { ...importedProject(files, sourceName, locale, document), hasBodyContent: body };
+  };
+  const embedded = !options.preferWordXml && files.get('word/style-studio.json');
   if(embedded){
-    try{return{project:validateProject(JSON.parse(decode(embedded))),warnings:['已从文件中恢复本应用嵌入的完整方案；若此文件后来在 Word 中修改过样式，嵌入方案可能与 Word 当前样式不同。正文不会导入。']};}
-    catch(error){const imported=importedProject(files,sourceName,locale);imported.warnings.unshift(`文件内嵌方案无法恢复，已改为提取 Word 样式：${error instanceof Error?error.message:'方案无效'}`);return imported;}
+    try{return{hasBodyContent:body,project:validateProject(JSON.parse(decode(embedded))),warnings:['已从文件中恢复本应用嵌入的完整方案；若此文件后来在 Word 中修改过样式，嵌入方案可能与 Word 当前样式不同。正文不会导入。']};}
+    catch(error){const imported=fromXml();imported.warnings.unshift(`文件内嵌方案无法恢复，已改为提取 Word 样式：${error instanceof Error?error.message:'方案无效'}`);return imported;}
   }
-  return importedProject(files,sourceName,locale);
+  return fromXml();
 }
 export async function importFile(file: File, locale: Locale = 'zh'): Promise<ImportResult> {
   if(file.size>MAX_INPUT)throw new Error('导入文件不能超过 10 MB');
