@@ -1,3 +1,4 @@
+import { ThemeEditor } from './ThemeEditor';
 import { useI18n } from '../i18n';
 import { useState } from 'react';
 import { ChevronDown, ArrowDown, Link2, Plus, ImagePlus, X, Settings2 } from 'lucide-react';
@@ -70,6 +71,7 @@ export function PageEditor({project,onChange}:{project:Project;onChange:(p:Proje
   onChange({...project,page:{...page,...marginPresets[key],gutter:0,mirrorMargins:key==='mirrored',customMargins:false}});
  }
  return <div className="editor-content">
+ <ThemeEditor theme={project.theme} onChange={theme=>onChange({...project,theme})}/>
   <Section title={ui("纸张")}><div className="field-grid">
    <Field label={ui("纸张大小")}><Select label={ui("纸张大小")} value={page.size} onChange={v=>onChange({...project,page:{...page,size:v as typeof page.size}})} options={[["A4","A4 · 210 × 297 mm"],["A5","A5 · 148 × 210 mm"],["Letter","Letter · 8.5 × 11 in"]]}/></Field>
    <Field label={ui("纸张方向")}><Select label={ui("纸张方向")} value={page.orientation} onChange={v=>onChange({...project,page:{...page,orientation:v as typeof page.orientation}})} options={[["portrait",ui("纵向")],["landscape",ui("横向")]]}/></Field>

@@ -37,6 +37,18 @@
 | **统一表格** | **生成模板或原位换肤** |
 | 设置边框、底纹、单元格文字，以及表头、末行、条带等条件区域格式。 | 导出空白 DOCX / DOTX 模板，或在**完整保留已有文档正文**的前提下原位更新样式与页边距。 |
 
+### 文档主题（v1.1.0）
+
+在「页面设置 → 文档主题」选择或自定义颜色和字体。默认使用 Office 配色和字体。颜色选择器优先显示 12 个主题色，字体选择器支持标题、正文及对应中文字体。
+
+`docxstyle presets` 和 MCP 的 `list_presets` 返回可用名称。补丁示例：
+
+```json
+[{"op":"setTheme","theme":{"colors":"Office","fonts":"Office","palette":{"accent1":"#327860"},"typefaces":{"minorAscii":"Georgia"}}}]
+```
+
+样式可用 `"color":"theme:accent1"` 和 `"latinFont":"theme:minorAscii"` 引用当前方案。
+
 ---
 
 ## 接入 Agent
@@ -117,18 +129,14 @@
 
 ---
 
-## 本地源码开发
+## 从源码运行网页版
 
 安装 **Node.js 24** 后，在项目目录运行：
 
 ```sh
 npm ci
 npm run dev          # 启动网页工作区（http://127.0.0.1:5173）
-npm test             # 运行核心 OOXML、CLI 与 MCP 自动化测试
-npm run build        # 构建 CLI/MCP 产物（dist-cli/）与前端静态站点（dist/）
 ```
-
-从 `v1.0.1` 起，发布正式 GitHub Release 时，GitHub Actions 会测试该标签对应的代码，并通过 npm Trusted Publishing 发布同版本的包。
 
 ## 文件留在本地，方案记得备份
 

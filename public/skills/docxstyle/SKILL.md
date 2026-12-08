@@ -2,13 +2,13 @@
 name: docxstyle
 license: MIT
 metadata:
-  version: "1.0.0"
-description: Create, inspect, validate, and update native Microsoft Word (.docx / .dotx) style libraries, nine-level multilevel lists, table styles, and page geometry using the local `docxstyle` CLI or `stdio` MCP server. Use when building reusable Word templates/documents from scratch or modifying styles in-place on existing `.docx`/`.dotx` files while preserving body text, tables, headers/footers, and media. 当需要从零生成带规范样式的 Word 文档/模板，或在保留正文内容的前提下修改既有 Word 文档的样式、多级编号和页面设置时使用。
+  version: "1.1.0"
+description: Create, inspect, validate, and update native Microsoft Word (.docx / .dotx) style libraries, nine-level multilevel lists, table styles, color and font schemes, and page geometry using the local `docxstyle` CLI or `stdio` MCP server. Use when building reusable Word templates/documents from scratch or modifying styles in-place on existing `.docx`/`.dotx` files while preserving body text, tables, headers/footers, and media. 当需要从零生成带规范样式的 Word 文档/模板，或在保留正文内容的前提下修改既有 Word 文档的样式、颜色与字体主题、多级编号和页面设置时使用。
 ---
 
 # 字序 Word Style Studio (`docxstyle`)
 
-Use `docxstyle` to author and update **genuine native OOXML Word styles and dynamic numbering** (`word/styles.xml`, `word/numbering.xml`, `word/settings.xml`, and `<w:sectPr>`). All document parsing and writing happen locally on the user's machine.
+Use `docxstyle` to author and update **genuine native OOXML Word styles and dynamic numbering** (`word/styles.xml`, `word/numbering.xml`, `word/settings.xml`, `word/theme/theme1.xml`, and `<w:sectPr>`). All document parsing and writing happen locally on the user's machine.
 
 Never hand-roll fragile `python-docx` XML patches for style inheritance, linked character companions, or nine-level `pStyle` <-> `numPr` bindings when `docxstyle` is available.
 
@@ -181,6 +181,7 @@ Operations execute sequentially and run full schema + cross-reference validation
 
 ### Supported `op` Types
 - `setProjectMeta`: `{ op, name }`
+- `setTheme`: `{ op, theme: { colors, fonts, palette?, typefaces? } }`. Get scheme names from `docxstyle presets` or MCP `list_presets`. Both names are required. This operation replaces the complete theme.
 - `setPage`: `{ op, preset?: "normal"|"narrow"|"moderate"|"wide"|"mirrored", page?: { size?: "A4"|"A5"|"Letter", orientation?: "portrait"|"landscape", top?, bottom?, left?, right?, header?, footer?, gutter?, defaultTab?, mirrorMargins?, customMargins? } }` (distances in `cm`)
 - `upsertStyle`: `{ op, style }` — matches by `id` if provided, otherwise by `name`. Supports `type`: `"paragraph" | "character" | "linked" | "table"`.
 - `removeStyle`: `{ op, id }` — safely repairs `basedOn`, `next`, and `linkedStyle` references.
@@ -196,6 +197,8 @@ Operations execute sequentially and run full schema + cross-reference validation
 - **When creating from scratch and the user specifies no fonts**: bind East Asian and Western slots explicitly — `font: "楷体_GB2312"`, `latinFont: "Times New Roman"`.
 - **When modifying an existing external template/document**: preserve its existing fonts unless the user asks to change them.
 - Proofing `language` values supported on `run`: `"zh-CN"`, `"zh-TW"`, `"en-US"`, `"en-GB"`, `"ja-JP"`.
+
+For theme-linked formatting, use `theme:majorAscii` / `theme:minorAscii` for heading/body fonts or `theme:majorEastAsia` / `theme:minorEastAsia` for Chinese heading/body fonts. Example: `{"latinFont":"theme:minorAscii","font":"theme:minorEastAsia","color":"theme:accent1"}`. Override individual slots with `palette: {"accent1":"#327860"}` or `typefaces: {"minorAscii":"Georgia"}`.
 
 ### 5.2 Chinese Traditional Font Sizes to Points (`run.size`)
 | 字号 | 磅值 (`pt`) | 常见用途 | 字号 | 磅值 (`pt`) | 常见用途 |

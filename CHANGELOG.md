@@ -1,5 +1,11 @@
 # 更新记录
 
+## v1.1.0 — 2026-12-08
+
+- 网页页面设置新增文档主题。内置 24 套颜色方案与 26 套字体方案，支持逐项自定义。
+- 样式、表格与编号可引用主题色和主题字体，支持 DOCX / DOTX 写入与已有文档主题更新。
+- CLI、TypeScript API 和 MCP 共用主题模型。旧 JSON 方案继续使用格式版本 1。
+
 ## v1.0.0 — 2026-12-01
 
 字序的网页工作区、本地 CLI 和 MCP 服务现在共用同一套 Word 样式引擎。可以在网页中设计样式，再将同一份 JSON 方案应用到已有的 Word 文档。旧版 JSON 方案和 Word 文件内嵌方案继续使用格式版本 1，可直接打开，无需迁移。
@@ -12,7 +18,6 @@
 
 ### CLI、MCP 与官方 Skill
 
-- 从 `v1.0.1` 起，正式 GitHub Release 会校验标签和 npm 版本、运行测试，再通过 npm Trusted Publishing 发布对应的包。
 - `docxstyle@1.0.0` 面向 Node.js 24.x，提供带 TypeScript 声明的核心 API 和九个 CLI 子命令（`presets`、`init`、`inspect`、`extract`、`patch`、`validate`、`export`、`apply`、`mcp`）。
 - 本地 stdio MCP 服务提供七个工具。`apply_styles_to_document` 可在一次调用中读取现有 Word 样式、执行增量修改并写回文档。
 - 增量修改保留原生样式中的文本框架等扩展格式。删除样式时同步清理 Word 样式库、链接字符样式及正文和页眉页脚中的引用，保留原文内容。

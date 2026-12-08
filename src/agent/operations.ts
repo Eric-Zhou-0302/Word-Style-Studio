@@ -1,3 +1,4 @@
+import { defaultTheme, themeSchema } from '../theme';
 import { z } from 'zod';
 import {
   bindStyle, borderSchema, bordersSchema, createBlankProject, createList, createProject, createStyle, levelSchema,
@@ -36,6 +37,7 @@ const levelPatch = levelSchema.partial().extend({
 const listPatch = listSchema.partial().extend({ name: listSchema.shape.name, levels: z.array(levelPatch).optional() });
 const id = styleSchema.shape.id;
 export const operationSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('setTheme'), theme: themeSchema }),
   z.strictObject({ op: z.literal('setProjectMeta'), name: projectSchema.shape.name }),
   z.strictObject({ op: z.literal('setPage'), preset: z.enum(['normal','narrow','moderate','wide','mirrored']).optional(), page: projectSchema.shape.page.partial().optional() }),
   z.strictObject({ op: z.literal('upsertStyle'), style: stylePatch }),
@@ -55,7 +57,7 @@ export function listPresets(locale: Locale = 'zh') {
   });
 }
 export function summarizeProject(project: Project, extra: { warnings?: string[]; hasBodyContent?: boolean } = {}) {
-  return { name: project.name, page: project.page, styleCount: project.styles.length, listCount: project.lists.length,
+  return { name: project.name, theme: project.theme ?? defaultTheme, page: project.page, styleCount: project.styles.length, listCount: project.lists.length,
     styles: project.styles.map(({ id, name, type, basedOn, next, run, paragraph, table }) => ({ id, name, type, basedOn, next, run, paragraph, table })),
     lists: project.lists.map(l => ({ id: l.id, name: l.name, kind: listKind(l), levels: l.levels.map(({ format, text, linkedStyle }, index) => ({ index, format, text, linkedStyle })) })),
     warnings: [], ...extra };
@@ -131,6 +133,7 @@ export function applyOperations(input: Project, operations: PatchOperation[], lo
     let project = structuredClone(input);
     for (const op of z.array(operationSchema).parse(operations)) {
       switch (op.op) {
+        case 'setTheme': project.theme = op.theme; break;
         case 'setProjectMeta': project.name = op.name; break;
         case 'setPage':
           if (op.preset) Object.assign(project.page, marginPresets[op.preset], { gutter: 0, customMargins: false, mirrorMargins: op.preset === 'mirrored' });

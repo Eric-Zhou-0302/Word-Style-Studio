@@ -1,3 +1,5 @@
+import manifest from '../package.json';
+import {themeNames} from '../src/theme';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -13,12 +15,26 @@ import { W, attr, descendants, parseXml, wordChild, wordChildren } from '../src/
 
 const exec = promisify(execFile);
 const cliArgs = ['--import', 'tsx', 'src/agent/cli.ts'];
+test('release metadata agrees across the package, lockfile, distributed Skills and changelog', async () => {
+  const load=(path:string)=>readFile(new URL('../'+path,import.meta.url),'utf8');
+  const [lockText,skill,download,changes]=await Promise.all(['package-lock.json','skills/docxstyle/SKILL.md','public/skills/docxstyle/SKILL.md','CHANGELOG.md'].map(load));
+  const lock=JSON.parse(lockText);
+  for(const entry of [lock,lock.packages['']]) assert.equal(entry.version,manifest.version);
+  assert.equal(download,skill);
+  assert.equal(skill.match(/^  version: "([^"]+)"$/m)?.[1],manifest.version);
+  const latestHeading=changes.split('\n').find(line=>line.startsWith('## '));
+  const release=latestHeading?.match(/^## v(\S+) — (\d{4}-\d{2}-\d{2})$/);
+  assert.ok(release,'Latest changelog heading must include a release date (YYYY-MM-DD)');
+  assert.equal(release[1],manifest.version);
+});
 test('all CLI commands support JSON, in-place patch/apply and non-destructive export failures', async t => {
   const dir = await mkdtemp(join(tmpdir(),'docxstyle-cli-')); t.after(()=>rm(dir,{recursive:true,force:true}));
   const cli = async (...args: string[]) => JSON.parse((await exec(process.execPath,[...cliArgs, ...args, '--json'])).stdout);
   const project = join(dir,'plan.json'), word = join(dir,'source.docx'), extracted = join(dir,'extracted.json'), ops = join(dir, 'ops.json');
-  assert.ok((await cli('--help')).help.includes('apply')); assert.ok((await cli('-v')).version);
-  assert.equal((await cli('presets','--locale','en')).presets.length, 2);
+  assert.ok((await cli('--help')).help.includes('apply')); assert.equal((await cli('-v')).version,manifest.version);
+  const catalog=await cli('presets','--locale','en');
+  assert.equal(catalog.presets.length,2);
+  assert.deepEqual(catalog.themes,themeNames);
   await cli('init',project,'--name','Draft','--preset','report');
   assert.equal((await cli('validate',project)).valid, true);
   await writeFile(ops, JSON.stringify([{ op:'setProjectMeta', name:'Final' }]));
@@ -55,7 +71,8 @@ test('real stdio MCP client creates a DOTX and edits current native Word styles 
       assert.ok(!result.isError, JSON.stringify(result.content));
       return result.structuredContent as Record<string, unknown>;
     };
-    await invoke('list_presets',{locale:'en'});
+    assert.equal(client.getServerVersion()?.version,manifest.version);
+    assert.deepEqual((await invoke('list_presets',{locale:'en'})).themes,themeNames);
     const projectPath=join(dir,'initial.json'), outputPath=join(dir,'template.dotx'), doc=join(dir,'working.docx');
     const initialized = await invoke('init_project',{preset:'report',outputPath:projectPath,locale:'en',operations:[{op:'setPage',preset:'narrow'}]});
     assert.equal(initialized.listCount, 5);

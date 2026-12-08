@@ -1,3 +1,4 @@
+import {colorSlots, colorPresets, defaultTheme, fontPresets, fontRoles, themeFont, themeTarget, type Theme} from './theme';
 import { W, WS, W14, R, PKG, attr, checkXml, decode, elements, hasBodyContent, parseXml, wordChild as child, wordChildren as children } from './xml';
 import { Inflate, strFromU8 } from 'fflate';
 import { baseRun, invalidXmlCharacters, stableHex, createProject, createStyle, createList, validateProject, canBaseOn, paragraphStyle, numberFormats, regionNames, runSchema, paragraphSchema, borderSchema, tableDefault, type Project, type Style, type Run, type Paragraph, type Border, type Borders, type Table, type Level } from './model';
@@ -7,7 +8,7 @@ const MAX_INPUT = 10 * 1024 * 1024;
 const MAX_EXPANDED = 40 * 1024 * 1024;
 const MAX_ENTRIES = 2048;
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
-const needed = new Set(['[Content_Types].xml', 'word/styles.xml', 'word/numbering.xml', 'word/settings.xml', 'word/document.xml', 'word/theme/theme1.xml', 'word/style-studio.json', 'word/_rels/numbering.xml.rels']);
+const needed = new Set(['[Content_Types].xml', 'word/styles.xml', 'word/numbering.xml', 'word/settings.xml', 'word/document.xml', 'word/theme/theme1.xml', 'word/style-studio.json', 'word/_rels/numbering.xml.rels','word/_rels/document.xml.rels']);
 export type ImportResult = { project: Project; warnings: string[]; hasBodyContent?: boolean; nativeStyleIds?: ReadonlyMap<string, string> };
 
 function safeName(name: string): boolean {
@@ -60,7 +61,7 @@ export function readArchive(bytes: Uint8Array, options: { allEntries?: boolean }
   const output = new Map<string, Uint8Array>(); let actual = 0;
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   for (const record of records) {
-    const keep = options.allEntries || needed.has(record.name) || /^word\/media\/[^/]+\.(png|jpe?g)$/i.test(record.name);
+    const keep = options.allEntries || needed.has(record.name) || /^word\/theme\/[^/]+\.xml$/i.test(record.name) || /^word\/media\/[^/]+\.(png|jpe?g)$/i.test(record.name);
     const xml = /\.(xml|rels)$/i.test(record.name);
     const chunks: Uint8Array[] = []; let length = 0, crc = 0xffffffff;
     const accept = (chunk: Uint8Array) => {
@@ -127,7 +128,7 @@ class WordReader {
   }
   readTheme(document?: Document) {
     if (!document) return;
-    for (const scheme of Array.from(document.getElementsByTagNameNS(A, 'clrScheme'))) {
+    for (const scheme of Array.from(document.getElementsByTagNameNS(A, 'clrScheme')).slice(0,1)) {
       for (const c of elements(scheme)) { const color = elements(c)[0]; const hex = color?.getAttribute('val') ?? color?.getAttribute('lastClr'); if (hex && /^[0-9a-f]{6}$/i.test(hex)) this.themes.set(c.localName, `#${hex}`); else if (color?.getAttribute('lastClr')) this.themes.set(c.localName, '#' + color.getAttribute('lastClr')); }
     }
     for (const type of ['major', 'minor']) {
@@ -145,8 +146,11 @@ class WordReader {
     const mapping: Record<string, string> = { dark1:'dk1', light1:'lt1', dark2:'dk2', light2:'lt2', text1:'dk1', background1:'lt1', text2:'dk2', background2:'lt2', hyperlink:'hlink', followedHyperlink:'folHlink' };
     let result = theme ? this.themes.get(mapping[theme] ?? theme) : undefined;
     if (result) {
-      this.warn('主题字体与主题颜色已转换为当前主题的固定值，导入后不再随 Word 主题变化。');
+
       const tint = attr(e, key === 'fill' ? 'themeFillTint' : 'themeTint'), shade = attr(e, key === 'fill' ? 'themeFillShade' : 'themeShade');
+      const slot=colorSlots.find(s=>s===(mapping[theme!]??theme));
+      if (!tint && !shade && slot) return 'theme:'+slot;
+      this.warn('含色调调整的主题色已转换为固定颜色。');
       const factor = (v?: string) => v && /^[0-9a-f]{2}$/i.test(v) ? parseInt(v, 16) / 255 : undefined;
       const t = factor(tint), s = factor(shade);
       if (t !== undefined || s !== undefined) result = '#' + [1,3,5].map(i => { let n = parseInt(result!.slice(i, i + 2), 16); if (s !== undefined) n *= s; if (t !== undefined) n = n * t + 255 * (1 - t); return Math.round(n).toString(16).padStart(2,'0'); }).join('');
@@ -164,8 +168,11 @@ class WordReader {
     if (font) {
       const east = attr(font, 'eastAsia'), latin = attr(font, 'ascii') ?? attr(font, 'hAnsi');
       const eastTheme = attr(font, 'eastAsiaTheme'), latinTheme = attr(font, 'asciiTheme') ?? attr(font, 'hAnsiTheme');
-      const tf = (theme?: string) => theme ? this.themeFonts.get(theme) : undefined;
-      if (eastTheme || latinTheme) this.warn('主题字体与主题颜色已转换为当前主题的固定值，导入后不再随 Word 主题变化。');
+      const tf = (theme?: string) => {
+        if (!theme || !this.themeFonts.has(theme)) return;
+        const role=theme.replace(/HAnsi$/,'Ascii');
+        return fontRoles.some(v=>v===role)?'theme:'+role:this.themeFonts.get(theme);
+      };
       if (east || tf(eastTheme)) r.font = cleanText(tf(eastTheme) ?? east!);
       if (latin || tf(latinTheme)) r.latinFont = cleanText(tf(latinTheme) ?? latin!);
       if (attr(font,'cs') && attr(font,'cs') !== latin) this.warn(`${context}：复杂文字字体未单独导入。`);
@@ -349,10 +356,25 @@ function importedProject(files: Map<string, Uint8Array>, fileName: string, local
   if (!stylesRoot || stylesRoot.localName !== 'styles' || ![W,WS].includes(stylesRoot.namespaceURI??'')) throw new Error('Word 文档没有可读取的样式库');
   const numberingDocument = parseXml(files.get('word/numbering.xml'),'编号');
   const settings = parseXml(files.get('word/settings.xml'),'设置');
-  reader.readTheme(parseXml(files.get('word/theme/theme1.xml'),'主题'));
+  const themePath=themeTarget(parseXml(files.get('word/_rels/document.xml.rels'),'关系'))??'word/theme/theme1.xml';
+  const themeDoc=parseXml(files.get(themePath),'主题');
+  reader.readTheme(themeDoc);
   reader.warn('外部 Word 导入仅提取可编辑的样式、多级列表和页面设置；正文、页眉页脚、批注、修订、宏和其他文档内容不会保留。导出的是空白文档。');
   reader.warn('外部 Word 导入不是无损转换：请先查看本报告，并在 Word 中核对样式继承、编号和版面。');
   if (child(stylesRoot,'latentStyles')) reader.warn('Word 潜在样式目录不作为用户样式导入，仅提取 styles.xml 中实际定义的样式。');
+  const theme:Theme={...defaultTheme};
+  const schemeName=(tag:string)=>themeDoc?.getElementsByTagNameNS(A,tag)[0]?.getAttribute('name')??'';
+  const scheme=schemeName('clrScheme'), fonts=schemeName('fontScheme');
+  if(Object.hasOwn(colorPresets,scheme)) theme.colors=scheme;
+  if(Object.hasOwn(fontPresets,fonts)) theme.fonts=fonts;
+  for(const slot of colorSlots){
+    const value=reader.themes.get(slot)?.toUpperCase();
+    if(value && value!==colorPresets[theme.colors][slot]) (theme.palette??={})[slot]=value;
+  }
+  for(const role of fontRoles){
+    const value=reader.themeFonts.get(role);
+    if(value && value!==themeFont(role,theme)) (theme.typefaces??={})[role]=value;
+  }
   const rawStyles = new Map<string, Element>();
   for (const node of children(stylesRoot,'style')) {
     const id = attr(node,'styleId'); if (!id) { reader.warn('忽略了没有标识的样式。'); continue; }
@@ -370,7 +392,7 @@ function importedProject(files: Map<string, Uint8Array>, fileName: string, local
   }
   const used = new Set<string>(['Normal']), names = new Set<string>(), idMap = new Map<string,string>();
   const sourceMap = new Map<string,Element>();
-  const project = createProject(locale); project.name = cleanText(fileName.replace(/\.(docx|dotx)$/i,'')) || (en ? 'Imported Word Styles' : '导入的 Word 样式'); project.styles = []; project.lists = [];project.page={size:'A4',orientation:'portrait',top:2.54,bottom:2.54,left:2.54,right:2.54,gutter:0,defaultTab:1.27,header:1.27,footer:1.27};
+  const project = createProject(locale); if(themeDoc) project.theme=theme; else delete project.theme; project.name = cleanText(fileName.replace(/\.(docx|dotx)$/i,'')) || (en ? 'Imported Word Styles' : '导入的 Word 样式'); project.styles = []; project.lists = [];project.page={size:'A4',orientation:'portrait',top:2.54,bottom:2.54,left:2.54,right:2.54,gutter:0,defaultTab:1.27,header:1.27,footer:1.27};
   const defaults = child(stylesRoot,'docDefaults');
   const defaultRun = reader.run(child(child(defaults,'rPrDefault'),'rPr'),'文档默认字体');
   // 文档默认字体相同的属性由模型默认值提供，避免再次导出时将它们固化到链接字符样式。

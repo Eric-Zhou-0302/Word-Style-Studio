@@ -1,3 +1,6 @@
+import {fontRole,fontRoles,themeFont} from '../theme';
+import {ThemeContext} from './themeContext';
+import {useContext} from 'react';
 import { useI18n } from '../i18n';
 import { Plus, Trash2 } from 'lucide-react';
 import { baseRun, baseParagraph, borderDefault, fonts, type Run, type Paragraph, type Border, type Borders, type TabStop } from '../model';
@@ -5,7 +8,7 @@ import { ColorInput, Field, NumberInput, Select, Section, TextInput, type Option
 
 type FormatProps<T>={sourceFor?:(key:string)=>{inheritanceSource:string;openSource?:(()=>void)};value:T;resolved?:Required<T>;inheritanceSource?:string;onChange:(v:T)=>void};
 export function RunEditor({value,resolved=baseRun,inheritanceSource,sourceFor,onChange,compact=false,numberingMode}:{compact?:boolean;numberingMode?:{linkedName?:string}}&FormatProps<Run>){
- const {ui,fmt,t}=useI18n();
+ const {ui,fmt,t,locale}=useI18n();
   const r={...resolved,...value};
   function update<K extends keyof Run>(key:K,v:Run[K]){const next={...value};if(v===undefined)delete next[key];else next[key]=v;onChange(next);}
   const wrap=(key:keyof Run,label:string,child:React.ReactNode,hint?:string,reference?:string)=>{
@@ -21,9 +24,16 @@ export function RunEditor({value,resolved=baseRun,inheritanceSource,sourceFor,on
   const number=(key:keyof Run,label:string,min:number,max:number,step=1,unit?:string)=>wrap(key,label,<NumberInput label={label} value={r[key] as number} onChange={v=>update(key,v as never)} min={min} max={max} step={step} unit={unit}/>,undefined,`${resolved[key]}${unit?` ${unit}`:''}`);
   const select=(key:keyof Run,label:string,options:readonly Option[])=>wrap(key,label,<Select label={label} value={String(r[key])} onChange={v=>update(key,v as never)} options={options}/>,undefined,options.find(([v])=>v===String(resolved[key]))?.[1]);
   const flag=(key:keyof Run,label:string)=>wrap(key,label,<Select label={label} value={String(r[key])} onChange={v=>update(key,(v==='true') as never)} options={[["true",ui("开启")],["false",ui("关闭")]]}/>);
+  const theme=useContext(ThemeContext);
+  function fontControl(key:'font'|'latinFont',label:string) {
+    const role=fontRole(r[key]);
+    const names=[t('标题','Headings'),t('正文','Body'),t('中文标题','Chinese headings'),t('中文正文','Chinese body')];
+    return <><Select label={label+' · '+t('主题字体','Theme font')} value={role??''} options={[[ '',t('指定字体','Specify font')],...fontRoles.slice(0,locale==='en'?2:4).map((v,i)=>[v,names[i]] as const)]} onChange={v=>update(key,v?'theme:'+v:themeFont(role??'minorAscii',theme))}/>
+      {role?<small>{themeFont(role,theme)}</small>:<TextInput label={label} value={r[key]} onChange={v=>update(key,v)} list="font-options"/>}</>;
+  }
   return <><datalist id="font-options">{fonts.map(f=><option key={f} value={f}/>)}</datalist><Section title={ui("字体")}><div className="field-grid">
-    {wrap('font',ui("中文字体"),<TextInput label={ui("中文字体")} value={r.font} onChange={v=>update('font',v)} list="font-options"/>)}
-    {wrap('latinFont',ui("西文字体"),<TextInput label={ui("西文字体")} value={r.latinFont} onChange={v=>update('latinFont',v)} list="font-options"/>)}
+    {wrap('font',ui("中文字体"),fontControl('font',ui("中文字体")))}
+    {wrap('latinFont',ui("西文字体"),fontControl('latinFont',ui("西文字体")))}
     {number('size',ui("字号"),1,1638,0.5,'pt')}{wrap('color',ui("文字颜色"),<ColorInput label={ui("文字颜色")} value={r.color} onChange={v=>update('color',v)}/>)}
     {flag('bold',ui("加粗"))}{flag('italic',ui("斜体"))}
     {select('underline',ui("下划线"),[['none',ui("无")],['single',ui("单线")],['double',ui("双线")],['dotted',ui("点线")],['dash',ui("虚线")],['wave',ui("波浪线")],['words',ui("仅字词")]])}

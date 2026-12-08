@@ -1,3 +1,4 @@
+export * from '../theme';
 export * from '../model';
 export * from '../export';
 export * from '../import';

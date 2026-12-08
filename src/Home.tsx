@@ -237,8 +237,8 @@ export default function Home() {
               </h1>
               <p>
                 {t(
-                  '告别逐段刷格式的重复劳动。在浏览器中可视化编排段落继承、九级动态编号与条件表格样式，或接入本地 Agent 一键生成与原位更新 Word 文档。',
-                  'Stop fighting manual Word formatting. Design cascading styles, nine-level dynamic numbering, and conditional tables visually — or connect your local Agent to generate templates and restyle manuscripts in place.'
+                  '告别逐段刷格式的重复劳动。在浏览器中可视化编排颜色与字体主题、段落继承、九级动态编号和条件表格样式，或接入本地 Agent 一键生成与原位更新 Word 文档。',
+                  'Stop fighting manual Word formatting. Design color and font themes, cascading styles, nine-level dynamic numbering, and conditional tables visually — or connect your local Agent to generate templates and restyle manuscripts in place.'
                 )}
               </p>
               <div className="home-cta-group">

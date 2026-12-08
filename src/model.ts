@@ -1,3 +1,4 @@
+import { defaultTheme, themeSchema, colorSlots } from './theme';
 import { z } from 'zod';
 import type { Locale } from './i18n';
 
@@ -5,7 +6,7 @@ const num = (min: number, max: number) => z.number().finite().min(min).max(max);
 export const invalidXmlCharacters = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu;
 const text = z.string().max(255).refine(s => s.search(invalidXmlCharacters) === -1, '文本包含无效字符');
 const id = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/);
-const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const color = z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/), z.enum(colorSlots.map(slot=>'theme:'+slot))]);
 export const runSchema = z.object({
   font: text.optional(), latinFont: text.optional(), size: num(1, 1638).optional(), color: color.optional(),
   bold: z.boolean().optional(), italic: z.boolean().optional(),
@@ -59,7 +60,7 @@ export const levelSchema = z.object({
 }).strict();
 export const listSchema = z.object({ id, name: text.min(1), listNumName: text.optional(), galleryLevel: num(0,8).int().optional(), kind: z.enum(['multilevel','bullet','numbered']).optional(), levels: z.array(levelSchema).min(1).max(9) }).strict();
 export const projectSchema = z.object({
-  version: z.literal(1), name: text.min(1),
+  version: z.literal(1), theme: themeSchema.optional(), name: text.min(1),
   page: z.object({ size: z.enum(['A4','A5','Letter']), orientation: z.enum(['portrait','landscape']), top: num(0,10), bottom: num(0,10), left: num(0,10), right: num(0,10), mirrorMargins:z.boolean().optional(), customMargins:z.boolean().optional(), gutter: num(0,5), header:num(0,10).optional(), footer:num(0,10).optional(), defaultTab: num(0.1,10) }).strict(),
   styles: z.array(styleSchema).min(1).max(200), lists: z.array(listSchema).max(30),
 }).strict();
@@ -118,7 +119,7 @@ export function createList(name='新多级列表', kind:ListKind='multilevel'): 
   return {id:makeId('List'),name,kind,levels:Array.from({length:kind==='multilevel'?9:1},(_,i)=>({format:kind==='bullet'?'bullet':'decimal',text:kind==='bullet'?'•':kind==='numbered'?'%1.':Array.from({length:i+1},(_,n)=>`%${n+1}`).join('.'),start:1,restart:i,legal:false,alignment:'left',follow:'tab',indent:0.75*(i+1),hanging:0.75,tabPosition:0.75*(i+1),run:{}}))};
 }
 export function createBlankProject(locale:Locale='zh'):Project {
-  return {version:1,name:locale==='en'?'Untitled Project':'未命名方案',
+  return {version:1,theme:{...defaultTheme},name:locale==='en'?'Untitled Project':'未命名方案',
     page:{size:'A4',orientation:'portrait',...marginPresets.normal,mirrorMargins:false,customMargins:false,header:1.27,footer:1.27,gutter:0,defaultTab:1.27},
     styles:[{...createStyle('paragraph',locale==='en'?'Normal':'正文'),id:'Normal',next:'Normal',priority:0}],lists:[]};
 }
@@ -173,7 +174,7 @@ export function createProject(locale:Locale='zh'): Project {
   body.levels.slice(0,2).forEach((l,i)=>Object.assign(l,{text:i===0?'%1、':'（%2）',linkedStyle:'BodyNumber'+(i+1),indent:i===0?.74:1.48,hanging:.74,tabPosition:i===0?.74:1.48,follow:'nothing'}));
   const bullets=createList(name('正文项目符号','Body Bullets'),'bullet');bullets.id='BodyBullets';
   Object.assign(bullets.levels[0],{text:'•',linkedStyle:'BodyBullet',indent:1.73,hanging:.74,tabPosition:1.73,follow:'tab',run:{color:'#000000'}});
-  return {version:1,name:name('通用报告样式方案','General Report Styles'),page:{size:'A4',orientation:'portrait',top:2.75,bottom:2.75,left:2.5,right:2.5,header:1.5,footer:1.5,gutter:0,defaultTab:1.27},styles:rows,lists:[headings,body,bullets,...captions]};
+  return {version:1,theme:{...defaultTheme},name:name('通用报告样式方案','General Report Styles'),page:{size:'A4',orientation:'portrait',top:2.75,bottom:2.75,left:2.5,right:2.5,header:1.5,footer:1.5,gutter:0,defaultTab:1.27},styles:rows,lists:[headings,body,bullets,...captions]};
 }
 
 export function styleChain(project: Project, style: Style): Style[] {

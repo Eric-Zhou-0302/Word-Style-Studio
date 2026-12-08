@@ -1,3 +1,4 @@
+import {themeTarget} from './theme';
 import { strToU8, zipSync } from 'fflate';
 import { buildParts } from './export';
 import { readArchive, type ImportResult } from './import';
@@ -441,8 +442,33 @@ export function applyProjectToWord(sourceBytes: Uint8Array, input: Project, opti
   if (!baseline || input.page.mirrorMargins !== baseline.project.page.mirrorMargins) settingKeys.push('mirrorMargins');
   mergeSettings(settings.documentElement, freshSettings, settingKeys);
   const rels = xml(docRels) ?? parseXml(`<Relationships xmlns="${PKG}"/>`, docRels);
-  mergeRels(rels.documentElement, generated(docRels).documentElement);
-  mergeTypes(types.documentElement, generated(ctPath).documentElement, options.format);
+  const freshRels=generated(docRels), freshTypes=generated(ctPath);
+  const target=themeTarget(rels);
+  const standard='word/theme/theme1.xml';
+  const themeRel=elements(freshRels.documentElement).find(e=>e.getAttribute('Type')?.endsWith('/theme'))!;
+  const override=elements(freshTypes.documentElement).find(e=>e.getAttribute('PartName')==='/'+standard)!;
+  let path=target??standard;
+  if (!target) {
+    for(let n=2;files.has(path);n++) path='word/theme/theme'+n+'.xml';
+  }
+  if(target) remove(themeRel);
+  else themeRel.setAttribute('Target','/'+path);
+  override.setAttribute('PartName','/'+path);
+  const prior=target?xml(target):undefined;
+  if(!prior) files.set(path,strToU8(parts[standard] as string));
+  else if(input.theme && JSON.stringify(input.theme)!==JSON.stringify(baseline?.project.theme)) {
+    const fresh=generated(standard);
+    for(const [tag,key,overrides] of [['clrScheme','colors','palette'],['fontScheme','fonts','typefaces']] as const) {
+      if(baseline && input.theme[key]===baseline.project.theme?.[key] && JSON.stringify(input.theme[overrides])===JSON.stringify(baseline.project.theme?.[overrides])) continue;
+      const old=prior.getElementsByTagNameNS('*',tag)[0];
+      if(!old) throw new Error('Missing theme element: '+tag);
+      const next=fresh.getElementsByTagNameNS('*',tag)[0];
+      old.parentNode!.replaceChild(copy(prior.documentElement,next),old);
+    }
+    files.set(path,serializeXml(prior));
+  }
+  mergeRels(rels.documentElement, freshRels.documentElement);
+  mergeTypes(types.documentElement, freshTypes.documentElement, options.format);
   for (const [path, document] of [[docPath, main], [stylePath, styles], [settingsPath, settings], [ctPath, types], [docRels, rels]] as const) {
     files.set(path, serializeXml(document));
   }

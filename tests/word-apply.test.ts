@@ -55,9 +55,11 @@ test('Node imports actual Word XML including linked, character and table styles,
     if (!embedded) delete files['word/style-studio.json'];
     const b = zipSync(files);
     const out = importWord(b, 'source.docx', 'en', { preferWordXml: embedded });
+    assert.equal(out.project.theme?.typefaces?.majorAscii, 'Theme Font');
+    assert.equal(out.project.theme?.palette?.accent1, '#123456');
     assert.equal(out.project.styles.find(s => s.id === 'linked')!.type, 'linked');
-    assert.equal(out.project.styles.find(s => s.id === 'character')!.run.latinFont, 'Theme Font');
-    assert.equal(out.project.styles.find(s => s.id === 'character')!.run.color, '#123456');
+    assert.equal(out.project.styles.find(s => s.id === 'character')!.run.latinFont, 'theme:majorAscii');
+    assert.equal(out.project.styles.find(s => s.id === 'character')!.run.color, 'theme:accent1');
     assert.equal(out.project.styles.find(s => s.id === 'StandardTable')!.type, 'table');
     assert.ok(Math.abs(out.project.page.left - p.page.left) < .002);
     assert.ok(out.project.lists.some(l => l.levels[0].linkedStyle === 'Heading1'));

@@ -1,7 +1,7 @@
 {
   "name": "docxstyle",
-  "version": "1.0.0",
-  "description": "Create, inspect, and apply native Word styles and multilevel numbering in DOCX and DOTX files with a local CLI, TypeScript API, and MCP server.",
+  "version": "1.1.0",
+  "description": "Create, inspect, and apply native Word styles, color and font themes, and multilevel numbering in DOCX and DOTX files with a local CLI, TypeScript API, and MCP server.",
   "author": "Eric Zhou",
   "homepage": "https://docxstyle.com/",
   "repository": {

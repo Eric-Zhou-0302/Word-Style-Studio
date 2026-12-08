@@ -122,6 +122,7 @@ export default function GuideEnglish() {
  <p>“Default list level” determines the level used when applying a named list style. “LISTNUM name” is for Word’s LISTNUM field and is usually unnecessary for ordinary heading numbering; leaving it blank uses the list name. Named lists may appear differently in Word’s galleries depending on its version and settings. A fixed gallery position is not guaranteed.</p>
  </Section>
  <Section id="preview" title="09 · Page settings and live preview">
+ <p>In Page settings, choose from 24 color schemes and 26 font schemes, or select Custom to edit one. The first row of swatches uses the document theme. In font settings, choose Headings or Body to keep a style linked when the font scheme changes.</p>
  <p>“Page setup” supports A4, A5, and Letter; portrait or landscape; Normal, Narrow, Moderate, Wide, Mirrored, and Custom margins; header distance from the top; footer distance from the bottom; and default tab spacing. Select Custom to reveal the four margin and gutter inputs. Mirrored margins swap inside and outside distances on odd and even pages in Word; the web preview shows the first page. Values that consume too much of the page’s text area produce validation errors and must be corrected before export. Header and footer distances are exported, but the app does not add their content or preview those areas.</p>
  <Table heads={['Preview mode', 'What it shows']} rows={[
  ['Document', 'For the report example, switch among cover, contents, body, and figure/table scenes. Selecting a matching style switches scenes. Samples are not the body of your imported file'],
@@ -194,7 +195,7 @@ export default function GuideEnglish() {
  <p>Import parsing, editing, and exporting happen locally in your browser. There are no accounts, cloud synchronization, or collaboration features. Microsoft reference links open external websites but do not automatically upload your project files.</p>
  <h3>What is currently supported?</h3>
  <p>The app covers four style types, inheritance and Quick Styles, fonts and paragraphs, borders and tab stops, conditional table regions, three list types, style links, page settings, import, and export. Each project supports up to 200 styles and 30 lists, with nine levels per multilevel list.</p>
- <p>It does not cover all Word capabilities, including global keyboard shortcuts, formatting restrictions and style locking, dynamic theme fonts, every language’s numbering system, decorative borders, or document-grid dimensions. It does not edit body content or generate table-of-contents content, and cannot guarantee identical results across Word/WPS versions. External imports are lossy; keep important originals.</p>
+ <p>It does not cover all Word capabilities, including global keyboard shortcuts, formatting restrictions and style locking, every language’s numbering system, decorative borders, or document-grid dimensions. It does not edit body content or generate table-of-contents content, and cannot guarantee identical results across Word/WPS versions. External imports are lossy; keep important originals.</p>
  </Section>
  </>;
 }

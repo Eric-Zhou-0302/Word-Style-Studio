@@ -13,6 +13,18 @@ try {
   await page.goto(url + '/#workspace');
   const name = page.getByRole('textbox',{name:'样式名称',exact:true});
   await name.waitFor();
+  const initialStyle=await name.inputValue();
+  await page.getByRole('button',{name:'页面设置',exact:true}).click();
+  const colors=page.getByRole('combobox',{name:'颜色方案',exact:true});
+  const fonts=page.getByRole('combobox',{name:'字体方案',exact:true});
+  assert.equal(await colors.locator('option').count(),25);
+  assert.equal(await fonts.locator('option').count(),27);
+  await colors.selectOption('custom');
+  assert.equal(await page.getByLabel('强调色 1',{exact:true}).inputValue(),'#156082');
+  await colors.selectOption('Blue');
+  await fonts.selectOption('custom');
+  await page.getByRole('textbox',{name:'中文正文',exact:true}).fill('宋体');
+  await page.locator('.style-item').filter({hasText:initialStyle}).first().click();
   if (process.env.UPDATE_SCREENSHOTS) {
     await page.screenshot({path:'public/images/workspace-preview.png'});
     const english = await browser.newContext({viewport:{width:1440,height:960}});

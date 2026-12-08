@@ -1,5 +1,6 @@
 import { useI18n } from '../i18n';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { colorRole, palette, fontRole, themeFont } from '../theme';
+import { useMemo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { PanelRight, Eye, FileText, ListTree, Maximize2 } from 'lucide-react';
 import { baseRun, createStyle, resolveStyle, resolveTableStyle, paragraphStyle, type Run, type Paragraph, type Project, type Style, type List, type Level, type Border } from '../model';
 import { levelLabel, simulateList, listTestSequence, parseListTestSequence } from '../numbering';
@@ -46,6 +47,24 @@ function ListMarker({level,label,run}:{level:Level;label:string;run:Run}){
 }
 const sceneFor=(id?:string)=>id?.startsWith('Toc')?'toc':['ReportTitle','ReportSubtitle','Signature'].includes(id??'')?'cover':id?.startsWith('Table')||['StandardTable','FigureCaption','FigureParagraph','Source','FootnoteText'].includes(id??'')?'figures':'body';
 export default function Preview({project,style,list,level,onSelect,collapsed,onToggle}:{collapsed:boolean;onToggle:()=>void;project:Project;style?:Style;list?:List;level:number;onSelect:(id:string)=>void}){
+ const source=project;
+ project=useMemo(()=>{
+   const colors=palette(source.theme);
+   const resolved=structuredClone(source);
+   function resolve(value:object) {
+     for(const [key,entry] of Object.entries(value)) {
+       if(typeof entry==='object' && entry) resolve(entry);
+       if(typeof entry!=='string') continue;
+       const role=fontRole(entry), slot=colorRole(entry);
+       if(role && (key==='font'||key==='latinFont')) Object.assign(value,{[key]:themeFont(role,source.theme)});
+       if(slot && ['color','underlineColor','shading'].includes(key)) Object.assign(value,{[key]:colors[slot]});
+     }
+   }
+   resolve(resolved.styles); resolve(resolved.lists);
+   return resolved;
+ },[source]);
+ style=project.styles.find(s=>s.id===style?.id);
+ list=project.lists.find(l=>l.id===list?.id);
  const {ui,fmt,diagnostic,t}=useI18n();
  const [tableLook,setTableLook]=useState<TableLook>(defaultTableLook);
  const [tests,setTests]=useState<Record<string,{preset:'all'|'restart'|'continue'|'custom';text:string}>>({});

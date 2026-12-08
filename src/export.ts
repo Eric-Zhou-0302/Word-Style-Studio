@@ -1,3 +1,4 @@
+import { colorRole, colorSlots, defaultTheme, fontGroups, fontRole, palette, wordColor, type Theme } from './theme';
 import { strToU8, zipSync } from 'fflate';
 import { baseParagraph, baseRun, listKind, listKindLabels, mergeParagraph, paragraphStyle, regionNames, resolveStyle, resolveTableStyle, styleChain, stableHex, tableRegionFormat, validateProject } from './model';
 import type { Border, Borders, Level, Paragraph, Project, Run, Style, Table } from './model';
@@ -17,16 +18,22 @@ const val = (tag: string, value: string | number | undefined) => value === undef
 const bool = (tag: string, value: boolean | undefined) => value === undefined ? '' : val(tag, value ? 1 : 0);
 const cm = (value: number) => Math.round(value * 1440 / 2.54);
 const pt = (value: number) => Math.round(value * 20);
-const hex = (value: string | undefined) => value?.slice(1).toUpperCase();
+function colorAttributes(key:string,value?:string) {
+  if (!value) return {};
+  const role=colorRole(value);
+  return role ? { [key]:'auto', [key==='w:fill'?'w:themeFill':'w:themeColor']:wordColor[role] } : { [key]:value.slice(1).toUpperCase() };
+}
 const wrap = (tag: string, body: string) => body ? `<w:${tag}>${body}</w:${tag}>` : '';
-const shade = (value: string | undefined) => value === undefined ? '' : leaf('w:shd', { 'w:val': 'clear', 'w:color': 'auto', 'w:fill': hex(value) });
+const shade = (value: string | undefined) => value === undefined ? '' : leaf('w:shd', { 'w:val': 'clear', 'w:color': 'auto', ...colorAttributes('w:fill',value) });
 
 // 同类型 basedOn 链内保留显式开关；字符样式叠加到段落文字时，由 Word 应用 toggle 语义。
 function runProperties(run: Run, inherited: Run = baseRun, style = false): string {
   const toggle = (tag: string, value: boolean | undefined) => style && value === true ? leaf(`w:${tag}`) : bool(tag, value);
   let xml = '';
   if (run.font !== undefined || run.latinFont !== undefined) xml += leaf('w:rFonts', {
-    'w:ascii': run.latinFont, 'w:hAnsi': run.latinFont, 'w:eastAsia': run.font, 'w:cs': run.latinFont,
+    ...(fontRole(run.latinFont) ? {'w:asciiTheme':fontRole(run.latinFont),'w:hAnsiTheme':fontRole(run.latinFont)} : {'w:ascii':run.latinFont,'w:hAnsi':run.latinFont}),
+    ...(fontRole(run.font) ? {'w:eastAsiaTheme':fontRole(run.font)} : {'w:eastAsia':run.font}),
+    ...(fontRole(run.latinFont)?{'w:cstheme':fontRole(run.latinFont)}:{'w:cs':run.latinFont}),
   });
   xml += toggle('b', run.bold) + toggle('bCs', run.bold);
   xml += toggle('i', run.italic) + toggle('iCs', run.italic);
@@ -37,14 +44,14 @@ function runProperties(run: Run, inherited: Run = baseRun, style = false): strin
   }
   for (const key of ['outline', 'shadow', 'emboss', 'imprint'] as const) xml += toggle(key, run[key]);
   xml += bool('noProof', run.noProof) + toggle('vanish', run.hidden);
-  xml += val('color', hex(run.color));
+  xml += run.color ? leaf('w:color',colorAttributes('w:val',run.color)) : '';
   xml += val('spacing', run.spacing === undefined ? undefined : pt(run.spacing));
   xml += val('w', run.scale === undefined ? undefined : Math.round(run.scale));
   xml += val('kern', run.kerning === undefined ? undefined : Math.round(run.kerning * 2));
   xml += val('position', run.position === undefined ? undefined : Math.round(run.position * 2));
   xml += val('sz', run.size === undefined ? undefined : Math.round(run.size * 2));
   xml += val('szCs', run.size === undefined ? undefined : Math.round(run.size * 2));
-  if (run.underline !== undefined || run.underlineColor !== undefined) xml += leaf('w:u', { 'w:val': run.underline ?? inherited.underline ?? 'none', 'w:color': hex(run.underlineColor) });
+  if (run.underline !== undefined || run.underlineColor !== undefined) xml += leaf('w:u', { 'w:val': run.underline ?? inherited.underline ?? 'none', ...colorAttributes('w:color',run.underlineColor) });
   xml += shade(run.shading) + val('vertAlign', run.script);
   if (run.language !== undefined) {
     // Mac Word 会把标为中文/日文的西文按东亚字体排版，甚至忽略手动换西文字体。
@@ -58,7 +65,7 @@ function runProperties(run: Run, inherited: Run = baseRun, style = false): strin
 }
 
 function border(tag: string, item: Border): string {
-  return leaf(`w:${tag}`, { 'w:val': item.style, 'w:sz': Math.round(item.width * 8), 'w:space': Math.round(item.space), 'w:color': hex(item.color) });
+  return leaf(`w:${tag}`, { 'w:val': item.style, 'w:sz': Math.round(item.width * 8), 'w:space': Math.round(item.space), ...colorAttributes('w:color',item.color) });
 }
 function borders(items: Borders | undefined, type: 'pBdr' | 'tblBorders' | 'tcBorders'): string {
   if (!items) return '';
@@ -279,6 +286,21 @@ function documentPart(project: Project, sample: boolean, locale: Locale, numOffs
 }
 const relationships = (entries: { id: string; type: string; target: string }[]) => `${XML}<Relationships xmlns="${PKG}">${entries.map(entry => leaf('Relationship', { Id: entry.id, Type: entry.type, Target: entry.target })).join('')}</Relationships>`;
 
+function themePart(theme:Theme=defaultTheme) {
+  const colors=palette(theme);
+  const colorXml=colorSlots.map(slot=>`<a:${slot}><a:srgbClr val="${colors[slot].slice(1)}"/></a:${slot}>`).join('');
+  const groups=fontGroups(theme);
+  const fontXml=(['major','minor'] as const).map(key=>{
+    const group=groups[key];
+    const scripts=Object.entries(group).filter(([k])=>!['latin','ea','cs'].includes(k));
+    const faces=['latin','ea','cs'].map(k=>leaf('a:'+k,{typeface:group[k]||''})).join('');
+    return `<a:${key}Font>${faces}${scripts.map(([script,typeface])=>leaf('a:font',{script,typeface})).join('')}</a:${key}Font>`;
+  }).join('');
+  const fill='<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
+  const format=`<a:fmtScheme name="Standard"><a:fillStyleLst>${fill.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${('<a:ln>'+fill+'</a:ln>').repeat(3)}</a:lnStyleLst><a:effectStyleLst>${'<a:effectStyle><a:effectLst/></a:effectStyle>'.repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${fill.repeat(3)}</a:bgFillStyleLst></a:fmtScheme>`;
+  return `${XML}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office"><a:themeElements><a:clrScheme name="${escape(theme.palette?'Custom':theme.colors)}">${colorXml}</a:clrScheme><a:fontScheme name="${escape(theme.typefaces?'Custom':theme.fonts)}">${fontXml}</a:fontScheme>${format}</a:themeElements></a:theme>`;
+}
+
 /** 产生独立 OOXML parts，既供 ZIP 打包，也供结构验收和自家配置往返。 */
 export function buildParts(input: Project, options: ExportOptions = {}, offsets: { num?: number; abstract?: number; picture?: number } = {}): Record<string, string | Uint8Array> {
   const project = validateProject(input);
@@ -287,13 +309,15 @@ export function buildParts(input: Project, options: ExportOptions = {}, offsets:
   const parts: Record<string, string | Uint8Array> = {};
   const mainType = options.format === 'dotx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
   const overrides: Record<string, string> = { '/word/document.xml': mainType, '/word/styles.xml': 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml', '/word/numbering.xml': 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml', '/word/settings.xml': 'application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml', '/docProps/core.xml': 'application/vnd.openxmlformats-package.core-properties+xml', '/docProps/app.xml': 'application/vnd.openxmlformats-officedocument.extended-properties+xml' };
+  parts['word/theme/theme1.xml'] = themePart(project.theme);
+  overrides['/word/theme/theme1.xml']='application/vnd.openxmlformats-officedocument.theme+xml';
   parts['[Content_Types].xml'] = `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${[['rels', 'application/vnd.openxmlformats-package.relationships+xml'], ['xml', 'application/xml'], ['json', 'application/json'], ['png', 'image/png'], ['jpg', 'image/jpeg']].map(([Extension, ContentType]) => leaf('Default', { Extension, ContentType })).join('')}${Object.entries(overrides).map(([PartName, ContentType]) => leaf('Override', { PartName, ContentType })).join('')}</Types>`;
   parts['_rels/.rels'] = relationships([{ id: 'rIdDocument', type: `${R}/officeDocument`, target: 'word/document.xml' }, { id: 'rIdCore', type: 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties', target: 'docProps/core.xml' }, { id: 'rIdApp', type: `${R}/extended-properties`, target: 'docProps/app.xml' }]);
-  parts['word/_rels/document.xml.rels'] = relationships([{ id: 'rIdStyles', type: `${R}/styles`, target: 'styles.xml' }, { id: 'rIdNumbering', type: `${R}/numbering`, target: 'numbering.xml' }, { id: 'rIdSettings', type: `${R}/settings`, target: 'settings.xml' }, { id: 'rIdStudio', type: 'https://style-studio.local/relationships/project', target: 'style-studio.json' }]);
+  parts['word/_rels/document.xml.rels'] = relationships([{ id:'rIdTheme', type:R+'/theme', target:'theme/theme1.xml' },{ id: 'rIdStyles', type: `${R}/styles`, target: 'styles.xml' }, { id: 'rIdNumbering', type: `${R}/numbering`, target: 'numbering.xml' }, { id: 'rIdSettings', type: `${R}/settings`, target: 'settings.xml' }, { id: 'rIdStudio', type: 'https://style-studio.local/relationships/project', target: 'style-studio.json' }]);
   parts['word/styles.xml'] = stylesPart(project, options.sample ?? false, locale, offsets.num);
   parts['word/numbering.xml'] = numberingPart(project, pictures, offsets.num, offsets.abstract);
   parts['word/document.xml'] = documentPart(project, options.sample ?? false, locale, offsets.num);
-  parts['word/settings.xml'] = `${XML}<w:settings ${NS}><w:zoom w:percent="100"/>${project.page.mirrorMargins?'<w:mirrorMargins/>':''}<w:stylePaneFormatFilter w:allStyles="0" w:customStyles="0" w:latentStyles="0" w:stylesInUse="0" w:headingStyles="0" w:top3HeadingStyles="0" w:visibleStyles="1" w:clearFormatting="0" w:directFormattingOnRuns="0" w:directFormattingOnParagraphs="0" w:directFormattingOnNumbering="0" w:directFormattingOnTables="0"/><w:stylePaneSortMethod w:val="priority"/>${val('defaultTabStop', cm(project.page.defaultTab))}<w:characterSpacingControl w:val="doNotCompress"/><w:updateFields w:val="false"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
+  parts['word/settings.xml'] = `${XML}<w:settings ${NS}><w:zoom w:percent="100"/>${project.page.mirrorMargins?'<w:mirrorMargins/>':''}<w:stylePaneFormatFilter w:allStyles="0" w:customStyles="0" w:latentStyles="0" w:stylesInUse="0" w:headingStyles="0" w:top3HeadingStyles="0" w:visibleStyles="1" w:clearFormatting="0" w:directFormattingOnRuns="0" w:directFormattingOnParagraphs="0" w:directFormattingOnNumbering="0" w:directFormattingOnTables="0"/><w:stylePaneSortMethod w:val="priority"/>${val('defaultTabStop', cm(project.page.defaultTab))}<w:characterSpacingControl w:val="doNotCompress"/><w:updateFields w:val="false"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:themeFontLang w:val="en-US" w:eastAsia="zh-CN"/></w:settings>`;
   parts['word/style-studio.json'] = JSON.stringify(project);
   const application = locale === 'en' ? 'Word Style Studio' : 'Word 样式工作室';
   const description = locale === 'en' ? `${options.sample ? 'Review samples' : 'Blank document'} with custom styles and dynamic multilevel lists` : `包含自定义样式与动态多级列表的${options.sample ? '验收样例' : '空白文档'}`;

@@ -1,3 +1,4 @@
+import { themeNames } from '../theme';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { translateDiagnostic } from '../diagnostics';
@@ -17,9 +18,9 @@ async function result(fn: () => unknown, locale: Locale = 'zh', validation = fal
 }
 export function createMcpServer(): McpServer {
   const server = new McpServer({ name: 'docxstyle', version: manifest.version });
-  server.registerTool('list_presets', { description: 'List blank and report starter projects. 列出起点方案及样式目录。', inputSchema: schemas.list },
-    p => result(() => ({ presets: listPresets(p.locale) }), p.locale));
-  server.registerTool('inspect_word_or_project', { description: 'Inspect a local DOCX, DOTX or project JSON. 检查样式、列表、正文与导入警告。', inputSchema: schemas.inspect },
+  server.registerTool('list_presets', { description: 'List starter projects and built-in color and font scheme names for setTheme. 列出起点方案、内置颜色及字体方案。', inputSchema: schemas.list },
+    p => result(() => ({ themes: themeNames, presets: listPresets(p.locale) }), p.locale));
+  server.registerTool('inspect_word_or_project', { description: 'Inspect a local DOCX, DOTX or project JSON. 检查样式、主题、列表、正文与导入警告。', inputSchema: schemas.inspect },
     p => result(() => inspect(p), p.locale));
   server.registerTool('init_project', { description: 'Initialize a project with optional edits and JSON output. 初始化方案，可选增量修改并落盘。', inputSchema: schemas.init },
     p => result(() => init(p), p.locale));

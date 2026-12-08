@@ -27,7 +27,7 @@ export const diagnosticMessages: Record<string, string> = {
   "{0}：未支持的属性 {1} 未导入。": "{0}: unsupported properties {1} were not imported.",
   "{0}：{1} 超出可编辑范围，已省略。": "{0}: {1} is outside the editable range and was omitted.",
   "颜色": "Color",
-  "主题字体与主题颜色已转换为当前主题的固定值，导入后不再随 Word 主题变化。": "Theme fonts and colors were converted to fixed values from the current theme. They will no longer change with the Word theme.",
+  "含色调调整的主题色已转换为固定颜色。": "Theme colors with a tint or shade were imported as fixed colors.",
   "{0}：无法解析颜色 {1}，保留继承值。": "{0}: color {1} could not be parsed; the inherited value was kept.",
   "{0}：主题色 {1} 无可用固定值，保留继承值。": "{0}: theme color {1} has no usable fixed value; the inherited value was kept.",
   "Word 自动颜色以继承值代替，导入后请检查颜色。": "Word's automatic colors were replaced with inherited values. Check colors after importing.",

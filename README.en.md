@@ -36,6 +36,10 @@ Report titles, paragraph indents, figure captions, multilevel numbering — stop
 | **Keep tables consistent** | **Export templates or update in place** |
 | Set borders, shading, cell text, and conditional formatting for header rows, total rows, and alternating bands. | Export clean DOCX / DOTX templates, or **update styles and margins in place on existing Word documents** without losing body content. |
 
+### Document themes (v1.1.0)
+
+Select or customize color and font schemes in **Page settings → Document theme**. The default color and font schemes are both Office. Run `docxstyle presets` or MCP `list_presets` for scheme names. Apply a patch such as `[{"op":"setTheme","theme":{"colors":"Office","fonts":"Office","palette":{"accent1":"#327860"}}}]`. Use `theme:accent1` for a style color or `theme:minorAscii` for its body font.
+
 ---
 
 ## Agent Integration
@@ -116,18 +120,14 @@ Select a style or list on the left to configure fonts, paragraphs, numbering, an
 
 ---
 
-## Local development
+## Run the web app locally
 
 Install **Node.js 24**, then run:
 
 ```sh
 npm ci
 npm run dev          # Start the web workspace at http://127.0.0.1:5173
-npm test             # Run core OOXML, CLI, and MCP tests
-npm run build        # Build CLI/MCP (dist-cli/) and production web assets (dist/)
 ```
-
-Starting with `v1.0.1`, publishing a stable GitHub Release tests the tagged commit and publishes the matching package through npm Trusted Publishing.
 
 ## Keep your files local — and your settings backed up
 

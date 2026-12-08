@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { themeNames } from '../theme';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -47,7 +48,7 @@ async function main() {
   const input = positionals[0], out = values.output;
   switch (key) {
     case 'mcp': await (await import('./mcp')).startMcpServer(); return;
-    case 'presets': return { presets: listPresets(locale) };
+    case 'presets': return { themes: themeNames, presets: listPresets(locale) };
     case 'init': return init(schemas.init.parse({ outputPath: input, name: values.name, preset: values.preset, locale }));
     case 'inspect': return inspect({ filePath: input, preferWordXml: !!values['prefer-word-xml'], locale });
     case 'extract': return extract(input, z.string().min(1).parse(out), !!values['prefer-word-xml'], locale);
